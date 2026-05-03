@@ -4,6 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>闆娘炸彈</title>
+<script src="https://cdn.jsdelivr.net/npm/firebase@10.14.1/firebase-app-compat.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/firebase@10.14.1/firebase-database-compat.min.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Noto+Sans+TC:wght@300;400;700&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
@@ -21,8 +23,6 @@ body::before{content:'';position:fixed;inset:0;background-image:linear-gradient(
 .bomb-icon-btn{background:none;border:none;cursor:pointer;font-size:clamp(2rem,4vw,2.8rem);display:inline-block;transition:transform .1s;filter:drop-shadow(0 0 8px rgba(255,200,0,.4));animation:fuse-glow 2s infinite alternate;user-select:none;-webkit-user-select:none}
 .bomb-icon-btn:active{transform:scale(.8)}
 @keyframes fuse-glow{from{filter:drop-shadow(0 0 4px rgba(255,200,0,.3))}to{filter:drop-shadow(0 0 18px rgba(255,150,0,.9))}}
-
-/* ─── CONTAINER ─── */
 .container{max-width:1200px;margin:0 auto;padding:0 16px 40px;position:relative;z-index:1}
 
 /* ─── COUNTDOWN ─── */
@@ -46,17 +46,18 @@ body::before{content:'';position:fixed;inset:0;background-image:linear-gradient(
 .bombs-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:14px;padding:10px 0}
 .bomb-item{aspect-ratio:1;background:var(--bomb-bg);border:2px solid var(--border);border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;transition:all .22s;position:relative;overflow:hidden}
 .bomb-item::before{content:'';position:absolute;inset:0;background:radial-gradient(circle at 30% 25%,rgba(255,255,255,.06),transparent 60%);pointer-events:none}
-.bomb-item:hover:not(.defused){border-color:var(--yellow);background:#1a1a2e;transform:translateY(-5px);box-shadow:0 10px 32px rgba(255,215,0,.18)}
+.bomb-item:hover:not(.defused):not(.locked-other){border-color:var(--yellow);background:#1a1a2e;transform:translateY(-5px);box-shadow:0 10px 32px rgba(255,215,0,.18)}
 .bomb-item.selected{border-color:var(--green);background:#0a1f15;box-shadow:0 0 24px rgba(0,255,136,.35);animation:sel-pulse 1s infinite}
 @keyframes sel-pulse{0%,100%{box-shadow:0 0 24px rgba(0,255,136,.35)}50%{box-shadow:0 0 44px rgba(0,255,136,.65)}}
 .bomb-item.defused{border-color:#222;background:#0a0a12;cursor:not-allowed;opacity:.38}
 .bomb-item.defused-win{border-color:rgba(0,255,136,.3);opacity:.55}
 .bomb-item.defused-lose{border-color:rgba(255,34,68,.3);opacity:.5}
+.bomb-item.locked-other{border-color:rgba(255,136,0,.35);background:#18100a;cursor:not-allowed;opacity:.65}
 .bomb-emoji{font-size:clamp(2rem,4vw,3rem);line-height:1;transition:transform .2s}
-.bomb-item:hover:not(.defused) .bomb-emoji{transform:scale(1.12) rotate(-6deg)}
+.bomb-item:hover:not(.defused):not(.locked-other) .bomb-emoji{transform:scale(1.12) rotate(-6deg)}
 .bomb-number{font-family:'Orbitron',monospace;font-size:.75rem;color:var(--text-dim);margin-top:5px}
 
-/* ─── MODAL OVERLAY ─── */
+/* ─── MODAL ─── */
 .modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.88);backdrop-filter:blur(10px);z-index:100;display:flex;align-items:center;justify-content:center;padding:16px}
 .modal{background:var(--surface2);border:1px solid var(--border);border-radius:20px;padding:28px 28px 24px;max-width:460px;width:100%;position:relative;animation:modal-in .3s cubic-bezier(.34,1.56,.64,1)}
 @keyframes modal-in{from{opacity:0;transform:scale(.83) translateY(22px)}to{opacity:1;transform:scale(1) translateY(0)}}
@@ -73,35 +74,32 @@ body::before{content:'';position:fixed;inset:0;background-image:linear-gradient(
 .btn-swap:disabled{background:#2a2a3a;color:#555;cursor:not-allowed;transform:none;box-shadow:none}
 .btn-primary{background:linear-gradient(135deg,var(--green),#00cc66);color:#000}
 .btn-primary:hover{transform:translateY(-2px);box-shadow:0 7px 22px rgba(0,255,136,.4)}
+.btn-primary:disabled{background:#1a3a2a;color:#555;cursor:not-allowed;transform:none;box-shadow:none}
 .btn-danger{background:linear-gradient(135deg,var(--red),#aa0022);color:#fff}
 .btn-danger:hover{transform:translateY(-2px);box-shadow:0 7px 22px rgba(255,34,68,.4)}
 .btn-cancel{background:var(--surface);border:1px solid var(--border);color:var(--text)}
 .btn-cancel:hover{border-color:var(--text-dim)}
-.btn-full{width:100%}
-
-/* Phone input */
+.btn-full{width:100%;flex:none}
 .phone-group{margin-bottom:18px}
 .phone-group label{display:block;font-size:.82rem;color:var(--text-dim);margin-bottom:7px;letter-spacing:.08em}
 .phone-group input{width:100%;background:var(--surface);border:2px solid var(--border);border-radius:10px;color:var(--text);font-size:1.3rem;font-family:'Orbitron',monospace;padding:12px 16px;outline:none;transition:border-color .2s;text-align:center;letter-spacing:.12em}
 .phone-group input:focus{border-color:var(--green)}
 .error-msg{color:var(--red);font-size:.83rem;margin-top:7px;min-height:20px;text-align:center}
-
-/* Swap reveal */
 .reveal-box{background:var(--surface);border:2px solid var(--orange);border-radius:12px;padding:18px;text-align:center;margin-bottom:18px}
 .reveal-label{font-size:.78rem;color:var(--text-dim);letter-spacing:.15em;text-transform:uppercase;margin-bottom:7px}
 .reveal-prize{font-size:1.2rem;font-weight:700;color:var(--orange)}
 
-/* ─── RESULT OVERLAY ─── */
+/* ─── RESULT ─── */
 .result-overlay{position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;padding:16px}
 .result-overlay.win{background:rgba(0,25,12,.96);animation:win-bg .5s}
-.result-overlay.lose{background:rgba(25,0,8,.96);animation:lose-bg-shake .55s}
+.result-overlay.lose{background:rgba(25,0,8,.96);animation:lose-shake .55s}
 @keyframes win-bg{0%{background:rgba(0,255,136,.4)}100%{background:rgba(0,25,12,.96)}}
-@keyframes lose-bg-shake{0%,100%{transform:translateX(0)}10%,30%,50%,70%,90%{transform:translateX(-9px)}20%,40%,60%,80%{transform:translateX(9px)}}
-.result-card{background:var(--surface2);border-radius:24px;padding:36px 32px;max-width:380px;width:100%;text-align:center;position:relative;overflow:hidden}
+@keyframes lose-shake{0%,100%{transform:translateX(0)}10%,30%,50%,70%,90%{transform:translateX(-9px)}20%,40%,60%,80%{transform:translateX(9px)}}
+.result-card{background:var(--surface2);border-radius:24px;padding:36px 32px;max-width:380px;width:100%;text-align:center}
 .result-card.win{border:2px solid var(--green);box-shadow:0 0 60px rgba(0,255,136,.32);animation:card-pop .5s cubic-bezier(.34,1.56,.64,1)}
 .result-card.lose{border:2px solid var(--red);box-shadow:0 0 60px rgba(255,34,68,.32);animation:card-shake .6s}
 @keyframes card-pop{from{transform:scale(.45);opacity:0}to{transform:scale(1);opacity:1}}
-@keyframes card-shake{0%,100%{transform:rotate(0) scale(1)}15%{transform:scale(1.06) rotate(-3deg)}30%{transform:scale(1.06) rotate(3deg)}45%{transform:scale(1.05) rotate(-1.5deg)}60%{transform:scale(1.02) rotate(1deg)}75%{transform:scale(1)}}
+@keyframes card-shake{0%,100%{transform:rotate(0) scale(1)}15%{transform:scale(1.06) rotate(-3deg)}30%{transform:scale(1.06) rotate(3deg)}45%{transform:scale(1.05) rotate(-1.5deg)}60%{transform:scale(1.02) rotate(1deg)}}
 .result-emoji{font-size:5rem;display:block;margin-bottom:14px;animation:emoji-pop .5s .15s both}
 @keyframes emoji-pop{from{transform:scale(0) rotate(-180deg);opacity:0}to{transform:scale(1) rotate(0);opacity:1}}
 .result-title{font-family:'Orbitron',monospace;font-size:1.9rem;font-weight:900;margin-bottom:12px}
@@ -116,26 +114,31 @@ body::before{content:'';position:fixed;inset:0;background-image:linear-gradient(
 .expl-p{position:absolute;border-radius:50%;animation:p-explode linear both}
 @keyframes p-explode{0%{transform:translate(0,0) scale(1);opacity:1}100%{transform:translate(var(--dx),var(--dy)) scale(0);opacity:0}}
 
-/* ─── GAME OVER ─── */
+/* ─── GAMEOVER ─── */
 .gameover{text-align:center;padding:60px 16px}
 .gameover-title{font-family:'Orbitron',monospace;font-size:clamp(1.6rem,4.5vw,2.8rem);font-weight:900;color:var(--green);text-shadow:0 0 30px rgba(0,255,136,.55);margin:16px 0 10px;animation:glow-pulse 2s infinite}
 @keyframes glow-pulse{0%,100%{text-shadow:0 0 20px rgba(0,255,136,.5)}50%{text-shadow:0 0 60px rgba(0,255,136,.95),0 0 100px rgba(0,255,136,.4)}}
 .winner-list{max-width:500px;margin:28px auto 0}
 .winner-row{background:var(--surface);border:1px solid var(--border);border-radius:9px;padding:10px 16px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center}
-
-/* ─── NOT CONFIGURED ─── */
 .not-started{text-align:center;padding:70px 20px}
 .not-started p{color:var(--text-dim);font-size:1.05rem;margin-top:16px;line-height:1.7}
 
+/* ─── TOAST ─── */
+.toast{position:fixed;bottom:28px;left:50%;transform:translateX(-50%);background:#1a1a2e;border:1px solid var(--orange);color:var(--text);padding:12px 24px;border-radius:30px;font-size:.92rem;z-index:300;white-space:nowrap;pointer-events:none}
+.toast-show{animation:toast-in .3s cubic-bezier(.34,1.56,.64,1) forwards}
+.toast-hide{animation:toast-out .35s ease forwards}
+@keyframes toast-in{from{opacity:0;transform:translateX(-50%) translateY(20px)}to{opacity:1;transform:translateX(-50%) translateY(0)}}
+@keyframes toast-out{from{opacity:1}to{opacity:0;transform:translateX(-50%) translateY(10px)}}
+
 /* ─── ADMIN ─── */
 .admin-panel{background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:28px;margin-bottom:20px}
-.admin-title{font-family:'Orbitron',monospace;font-size:1.35rem;font-weight:700;color:var(--yellow);margin-bottom:22px;padding-bottom:12px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}
-.admin-section{margin-bottom:26px}
+.admin-title{font-family:'Orbitron',monospace;font-size:1.25rem;font-weight:700;color:var(--yellow);margin-bottom:22px;padding-bottom:12px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}
+.admin-section{margin-bottom:24px}
 .admin-section-title{font-size:.78rem;letter-spacing:.22em;color:var(--text-dim);text-transform:uppercase;margin-bottom:12px}
 .form-group{margin-bottom:12px}
 .form-group label{display:block;font-size:.82rem;color:var(--text-dim);margin-bottom:5px}
-.form-group input,.form-group select{background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:8px 12px;font-size:.95rem;width:100%;outline:none;font-family:'Noto Sans TC',sans-serif;transition:border-color .2s}
-.form-group input:focus,.form-group select:focus{border-color:var(--green)}
+.form-group input{background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:8px 12px;font-size:.95rem;width:100%;outline:none;font-family:'Noto Sans TC',sans-serif;transition:border-color .2s}
+.form-group input:focus{border-color:var(--green)}
 .prize-row{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;margin-bottom:9px;padding:10px 14px;background:var(--bg);border-radius:8px;border:1px solid var(--border)}
 .prize-row-name{font-size:.88rem;color:var(--text)}
 .prize-row-input{width:80px;background:var(--surface2);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:6px 9px;font-size:.9rem;text-align:center;outline:none;transition:border-color .2s}
@@ -152,40 +155,93 @@ body::before{content:'';position:fixed;inset:0;background-image:linear-gradient(
 .winners-table tr:hover td{background:var(--surface2)}
 .tag-win{display:inline-block;background:rgba(0,255,136,.1);border:1px solid rgba(0,255,136,.3);color:var(--green);border-radius:4px;padding:2px 8px;font-size:.78rem}
 .tag-lose{display:inline-block;background:rgba(255,34,68,.1);border:1px solid rgba(255,34,68,.3);color:var(--red);border-radius:4px;padding:2px 8px;font-size:.78rem}
-
-/* Password */
 .pw-screen{display:flex;align-items:center;justify-content:center;min-height:60vh}
 .pw-box{background:var(--surface2);border:1px solid var(--border);border-radius:20px;padding:36px 32px;width:100%;max-width:360px;text-align:center}
 .pw-box h2{font-family:'Orbitron',monospace;font-size:1.2rem;color:var(--yellow);margin-bottom:22px}
 .pw-box input{width:100%;background:var(--bg);border:2px solid var(--border);border-radius:10px;color:var(--text);font-size:1.3rem;font-family:'Orbitron',monospace;padding:12px 16px;outline:none;text-align:center;letter-spacing:.2em;margin-bottom:14px;transition:border-color .2s}
 .pw-box input:focus{border-color:var(--yellow)}
-
-/* Back btn */
 .back-btn{background:var(--surface);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:6px 14px;cursor:pointer;font-size:.88rem;font-family:'Noto Sans TC',sans-serif;margin-left:14px;transition:all .2s}
 .back-btn:hover{border-color:var(--text-dim)}
-.info-tag{font-size:.82rem;color:var(--text-dim);text-align:center;margin-top:10px;letter-spacing:.04em}
+.info-tag{font-size:.82rem;color:var(--text-dim);text-align:center;margin-top:10px}
+
+/* ─── SETUP SCREEN ─── */
+.setup-screen{max-width:700px;margin:60px auto;background:var(--surface);border:2px solid var(--yellow);border-radius:20px;padding:36px;position:relative;z-index:1}
+.setup-screen h2{font-family:'Orbitron',monospace;color:var(--yellow);font-size:1.4rem;margin-bottom:20px;text-align:center}
+.setup-step{background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:16px 18px;margin-bottom:12px}
+.setup-step-num{font-family:'Orbitron',monospace;color:var(--green);font-size:.85rem;margin-bottom:5px}
+.setup-step p{color:var(--text-dim);font-size:.9rem;line-height:1.7}
+.setup-step code{background:var(--surface2);border:1px solid var(--border);color:var(--yellow);padding:2px 7px;border-radius:4px;font-size:.85rem}
+.setup-rule{background:#0d1a0d;border:1px solid rgba(0,255,136,.3);border-radius:10px;padding:14px 16px;margin:14px 0;font-size:.85rem;line-height:1.8}
+.setup-rule pre{color:var(--green);font-size:.82rem;margin-top:8px;overflow-x:auto}
 
 .hidden{display:none!important}
 @media(max-width:600px){
   .bombs-grid{grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:10px}
   .bomb-emoji{font-size:2rem}
   .modal{padding:22px 18px}
-  .game-header{padding:10px 14px}
+  .result-card{padding:28px 20px}
 }
 </style>
 </head>
 <body>
 
+<!-- ════════════════════════════════════════
+     ★  在下方填入您的 Firebase 設定  ★
+     填好後儲存，即可正常運作
+════════════════════════════════════════ -->
+
+<!-- ===== SETUP NOTICE (顯示於未設定時) ===== -->
+<div id="setup-view" class="hidden">
+  <div class="container">
+    <div class="header"><h1>💣 闆娘炸彈</h1></div>
+    <div class="setup-screen">
+      <h2>🔧 Firebase 設定說明</h2>
+
+      <div class="setup-step">
+        <div class="setup-step-num">STEP 1 — 建立 Firebase 專案</div>
+        <p>前往 <code>console.firebase.google.com</code>，點「新增專案」，輸入名稱後建立。</p>
+      </div>
+
+      <div class="setup-step">
+        <div class="setup-step-num">STEP 2 — 新增 Web 應用程式</div>
+        <p>在專案主頁點 <code>&lt;/&gt;</code> 圖示，輸入應用程式名稱，點「註冊應用程式」，複製出現的 <code>firebaseConfig</code> 物件內容。</p>
+      </div>
+
+      <div class="setup-step">
+        <div class="setup-step-num">STEP 3 — 開啟 Realtime Database</div>
+        <p>左側選單 → 建置 → Realtime Database → 建立資料庫 → 選擇位置 → 以<strong>測試模式</strong>啟動。</p>
+        <p style="margin-top:8px">接著到「規則」分頁，貼上以下內容並發布：</p>
+        <div class="setup-rule">
+          <div style="color:var(--text-dim);font-size:.78rem">Realtime Database 規則（Rules）</div>
+          <pre>{
+  "rules": {
+    ".read": true,
+    ".write": true
+  }
+}</pre>
+        </div>
+      </div>
+
+      <div class="setup-step">
+        <div class="setup-step-num">STEP 4 — 填入設定</div>
+        <p>用文字編輯器開啟本 HTML 檔，找到 <code>FIREBASE_CONFIG</code> 區域，將 STEP 2 複製的內容填入，儲存後重新開啟即可。</p>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- ===== MAIN VIEW ===== -->
-<div id="main-view">
+<div id="main-view" class="hidden">
   <div class="container">
     <div class="header">
       <h1>
-        <button class="bomb-icon-btn" id="bomb-icon-btn" onclick="handleIconClick()">💣</button>
+        <button class="bomb-icon-btn" onclick="handleIconClick()">💣</button>
         闆娘炸彈
       </h1>
     </div>
-    <div id="content-area"></div>
+    <div id="content-area">
+      <div style="text-align:center;padding:80px;color:var(--text-dim)">🔄 連線中...</div>
+    </div>
   </div>
 </div>
 
@@ -207,16 +263,34 @@ body::before{content:'';position:fixed;inset:0;background-image:linear-gradient(
   <div id="modal-box" class="modal" onclick="event.stopPropagation()"></div>
 </div>
 
-<!-- ===== RESULT ===== -->
+<!-- ===== RESULT & PARTICLES ===== -->
 <div id="result-overlay" class="hidden"></div>
 <div id="particle-wrap" class="particle-container hidden"></div>
 
+<!-- ===== TOAST ===== -->
+<div id="toast" class="toast hidden"></div>
+
 <script>
-// ══════════════════════════════════════════════════
-//  CONSTANTS
-// ══════════════════════════════════════════════════
-const ADMIN_PW   = '13491349';
-const MAX_SWAPS  = 3;
+// ══════════════════════════════════════════════════════════════════
+//
+//   ★★★  請將下方 FIREBASE_CONFIG 替換為您的 Firebase 設定  ★★★
+//
+// ══════════════════════════════════════════════════════════════════
+const FIREBASE_CONFIG = {
+  apiKey:            "AIzaSyC5kjHhwM9geUD9V9KGc9ChPSUcuF6O4iI",
+  authDomain:        "bomb-c0a43.firebaseapp.com",
+  databaseURL:       "https://bomb-c0a43-default-rtdb.firebaseio.com",
+  projectId:         "bomb-c0a43",
+  storageBucket:     "bomb-c0a43.firebasestorage.app",
+  messagingSenderId: "637557633444",
+  appId:             "1:637557633444:web:f5e1a161ceecdda3685131",
+};
+// ══════════════════════════════════════════════════════════════════
+
+// ─── Constants ───
+const ADMIN_PW  = '13491349';
+const MAX_SWAPS = 3;
+const LOCK_MS   = 120000; // 2-min lock timeout
 const PRIZE_DEFS = [
   { id:'p1', name:'2小時免費包廂券' },
   { id:'p2', name:'1小時免費包廂券' },
@@ -225,163 +299,209 @@ const PRIZE_DEFS = [
   { id:'p5', name:'儲值金', hasAmount:true },
 ];
 
-// ══════════════════════════════════════════════════
-//  PERSISTENT STATE
-// ══════════════════════════════════════════════════
-function defaultConfig(){
-  return {
-    bombCount:10,
-    prizes:[
-      {id:'p1',count:0},{id:'p2',count:0},
-      {id:'p3',count:0},{id:'p4',count:0},
-      {id:'p5',count:0,amount:100},
-    ],
-    startTime:null,
-    durationMinutes:30,
-  };
-}
-function defaultState(){
-  return { bombs:[], usedPhones:[], winners:[], initialized:false };
-}
+// ─── Detect config ───
+const IS_CONFIGURED = !Object.values(FIREBASE_CONFIG).some(v => v.startsWith('REPLACE'));
 
-let config = (() => {
-  try{ return JSON.parse(localStorage.getItem('banbomb_config')) || defaultConfig(); }
-  catch(e){ return defaultConfig(); }
-})();
-let gs = (() => {
-  try{ return JSON.parse(localStorage.getItem('banbomb_state')) || defaultState(); }
-  catch(e){ return defaultState(); }
+// ─── Session ID (unique per browser tab) ───
+const SESSION_ID = (() => {
+  let id = sessionStorage.getItem('bombSessId');
+  if (!id) { id = Date.now().toString(36) + Math.random().toString(36).slice(2,8); sessionStorage.setItem('bombSessId', id); }
+  return id;
 })();
 
-function saveConfig(){ localStorage.setItem('banbomb_config', JSON.stringify(config)); }
-function saveGS()    { localStorage.setItem('banbomb_state',  JSON.stringify(gs));     }
+// ─── Firebase ref ───
+let db;
+
+// ─── Shared state (live from Firebase) ───
+let remoteConfig     = null;
+let remoteBombs      = {};   // { "0": bomb, "1": bomb, … }
+let remoteLocks      = {};   // { "0": { sessionId, lockedAt }, … }
+let remoteUsedPhones = {};   // { "0912345678": true, … }
+let remoteWinners    = [];   // array of winner objects
+let gameInitialized  = false;
+
+// ─── Per-player turn state ───
+let turn = { selectedBombId:null, swaps:MAX_SWAPS, phase:'idle' };
+function resetTurn() { turn = { selectedBombId:null, swaps:MAX_SWAPS, phase:'idle' }; }
+
+// ─── Admin ───
+let adminAuth    = false;
+let initTriggered = false;
+
+// ─── Icon click counter ───
+let iconClicks = 0, iconTimer = null;
 
 // ══════════════════════════════════════════════════
-//  TURN STATE (in-memory per player)
+//  BOOT
 // ══════════════════════════════════════════════════
-let turn = { selectedId:null, swaps:MAX_SWAPS, phase:'idle' };
-function resetTurn(){ turn = { selectedId:null, swaps:MAX_SWAPS, phase:'idle' }; }
+function boot() {
+  if (!IS_CONFIGURED) {
+    document.getElementById('setup-view').classList.remove('hidden');
+    return;
+  }
+
+  document.getElementById('main-view').classList.remove('hidden');
+  firebase.initializeApp(FIREBASE_CONFIG);
+  db = firebase.database();
+
+  // ── Listeners ──
+  db.ref('config').on('value', snap => {
+    remoteConfig = snap.val();
+    scheduleRender();
+  });
+
+  db.ref('gameState').on('value', snap => {
+    const d       = snap.val() || {};
+    gameInitialized  = !!d.initialized;
+    remoteBombs      = d.bombs      || {};
+    remoteUsedPhones = d.usedPhones || {};
+    remoteWinners    = d.winners ? Object.values(d.winners) : [];
+    scheduleRender();
+  });
+
+  db.ref('locks').on('value', snap => {
+    remoteLocks = snap.val() || {};
+    scheduleRender();
+  });
+
+  // ── Clock for countdown/timer ──
+  setInterval(scheduleRender, 1000);
+
+  // ── Periodic stale-lock cleanup ──
+  setInterval(() => {
+    const now = Date.now();
+    Object.entries(remoteLocks).forEach(([id, lk]) => {
+      if (now - lk.lockedAt > LOCK_MS) db.ref(`locks/${id}`).remove().catch(()=>{});
+    });
+  }, 30000);
+}
+
+// Debounce renders to avoid excess DOM thrashing
+let renderPending = false;
+function scheduleRender() {
+  if (renderPending) return;
+  renderPending = true;
+  requestAnimationFrame(() => { renderPending = false; renderMain(); });
+}
 
 // ══════════════════════════════════════════════════
-//  GAME STATUS
+//  STATUS
 // ══════════════════════════════════════════════════
-function getStatus(){
-  if(!config.startTime) return 'no_config';
+function getStatus() {
+  if (!remoteConfig)           return 'loading';
+  if (!remoteConfig.startTime) return 'no_config';
   const now   = Date.now();
-  const start = new Date(config.startTime).getTime();
-  const end   = start + config.durationMinutes * 60000;
-  if(now < start) return 'countdown';
-  if(now >= end)  return 'ended';
-  if(gs.initialized && gs.bombs.length > 0 && gs.bombs.every(b => b.defused)) return 'all_done';
+  const start = new Date(remoteConfig.startTime).getTime();
+  const end   = start + remoteConfig.durationMinutes * 60000;
+  if (now < start) return 'countdown';
+  if (now >= end)  return 'ended';
+  const arr = Object.values(remoteBombs);
+  if (arr.length > 0 && arr.every(b => b.defused)) return 'all_done';
   return 'active';
 }
 
 // ══════════════════════════════════════════════════
-//  GAME INIT
+//  GAME INIT (only ONE client executes this)
 // ══════════════════════════════════════════════════
-function initGame(){
-  let pool = [];
-  config.prizes.forEach(p => {
-    const def = PRIZE_DEFS.find(d => d.id === p.id);
-    if(!def) return;
-    for(let i = 0; i < (p.count||0); i++){
-      pool.push(def.hasAmount ? `儲值金 ${p.amount||100}元` : def.name);
+function ensureGameInitialized() {
+  if (initTriggered) return;
+  initTriggered = true;
+
+  db.ref('gameState/initialized').transaction(cur => {
+    if (cur === true) return; // already done — abort
+    return 'pending';
+  }).then(res => {
+    if (res.committed) {
+      writeInitialBombs();
+    } else {
+      initTriggered = false; // another client is doing it
     }
+  }).catch(() => { initTriggered = false; });
+}
+
+function writeInitialBombs() {
+  const cfg = remoteConfig;
+  let pool = [];
+  (cfg.prizes || []).forEach(p => {
+    const def = PRIZE_DEFS.find(d => d.id === p.id);
+    if (!def) return;
+    for (let i = 0; i < (p.count || 0); i++)
+      pool.push(def.hasAmount ? `儲值金 ${p.amount || 100}元` : def.name);
   });
-  const blanks = Math.max(0, config.bombCount - pool.length);
-  for(let i = 0; i < blanks; i++) pool.push('銘謝惠顧');
-  pool = pool.slice(0, config.bombCount);
-  // Shuffle
-  for(let i = pool.length-1; i > 0; i--){
-    const j = Math.floor(Math.random()*(i+1));
-    [pool[i],pool[j]] = [pool[j],pool[i]];
+  const blanks = Math.max(0, cfg.bombCount - pool.length);
+  for (let i = 0; i < blanks; i++) pool.push('銘謝惠顧');
+  pool = pool.slice(0, cfg.bombCount);
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
   }
-  gs.bombs       = pool.map((prize,idx) => ({ id:idx, prize, defused:false, isWin: prize!=='銘謝惠顧' }));
-  gs.usedPhones  = [];
-  gs.winners     = [];
-  gs.initialized = true;
-  saveGS();
+  const bombsObj = {};
+  pool.forEach((prize, idx) => { bombsObj[idx] = { id:idx, prize, defused:false, isWin: prize !== '銘謝惠顧' }; });
+  db.ref('gameState').set({ initialized:true, bombs:bombsObj, usedPhones:{}, winners:{} });
 }
 
 // ══════════════════════════════════════════════════
-//  ICON CLICK → ADMIN
+//  RENDER
 // ══════════════════════════════════════════════════
-let iconClicks = 0, iconTimer = null;
-function handleIconClick(){
-  iconClicks++;
-  if(iconTimer) clearTimeout(iconTimer);
-  if(iconClicks >= 5){ iconClicks = 0; showAdmin(); return; }
-  iconTimer = setTimeout(() => { iconClicks = 0; }, 2000);
-}
+function renderMain() {
+  const status = getStatus();
+  const area   = document.getElementById('content-area');
+  if (!area) return;
 
-// ══════════════════════════════════════════════════
-//  RENDER LOOP
-// ══════════════════════════════════════════════════
-let loop = null;
-function startLoop(){
-  if(loop) clearInterval(loop);
-  renderMain();
-  loop = setInterval(renderMain, 1000);
-}
-
-function renderMain(){
-  const status  = getStatus();
-  const area    = document.getElementById('content-area');
-  if(!area) return;
-
-  if(status === 'no_config'){
+  if (status === 'loading') {
+    area.innerHTML = `<div style="text-align:center;padding:80px;color:var(--text-dim)">🔄 連線中...</div>`;
+    return;
+  }
+  if (status === 'no_config') {
     area.innerHTML = `
       <div class="not-started">
         <div style="font-size:4.5rem">🕐</div>
         <p>後台尚未設定遊戲時間</p>
+        <p style="font-size:.82rem;margin-top:6px">請點擊炸彈圖示 <strong style="color:var(--yellow)">五次</strong> 進入後台設定</p>
       </div>`;
     return;
   }
-
-  if(status === 'countdown'){
-    const start = new Date(config.startTime).getTime();
-    const rem   = Math.max(0, start - Date.now());
+  if (status === 'countdown') {
+    const rem = Math.max(0, new Date(remoteConfig.startTime).getTime() - Date.now());
     area.innerHTML = `
       <div class="countdown-section">
         <div class="countdown-label">⚡ 活動即將開始 ⚡</div>
         <div class="countdown-display ${rem < 60000 ? 'warning' : ''}">${fmtTime(rem)}</div>
-        <div style="margin-top:14px;color:var(--text-dim);font-size:.88rem">
-          開始時間：${fmtDT(config.startTime)}
-        </div>
+        <div style="margin-top:14px;color:var(--text-dim);font-size:.88rem">開始時間：${fmtDT(remoteConfig.startTime)}</div>
       </div>`;
-    if(rem === 0 && !gs.initialized) initGame();
     return;
   }
-
-  if(status === 'ended' || status === 'all_done'){
-    const prizeWins = (gs.winners||[]).filter(w => w.isWin);
+  if (status === 'ended' || status === 'all_done') {
+    const wins = remoteWinners.filter(w => w.isWin);
     area.innerHTML = `
       <div class="gameover">
         <div style="font-size:4.5rem">🎊</div>
         <div class="gameover-title">所有炸彈已被拆除完畢</div>
-        <div style="color:var(--text-dim);font-size:.9rem">
-          ${status==='all_done' ? '恭喜！全部炸彈拆解完成！' : '活動時間已結束'}
-        </div>
-        ${prizeWins.length > 0 ? `
-        <div class="winner-list">
+        <div style="color:var(--text-dim);font-size:.9rem">${status==='all_done'?'全部炸彈拆解完成！':'活動時間已結束'}</div>
+        ${wins.length > 0 ? `<div class="winner-list">
           <div style="font-size:.78rem;letter-spacing:.2em;color:var(--text-dim);margin-bottom:10px">🏆 本次中獎名單</div>
-          ${prizeWins.map(w => `
-            <div class="winner-row">
-              <span style="font-family:'Orbitron',monospace;font-size:.88rem;color:var(--text-dim)">${maskPhone(w.phone)}</span>
-              <span style="color:var(--yellow);font-weight:700">${w.prize}</span>
-            </div>`).join('')}
+          ${wins.map(w=>`<div class="winner-row">
+            <span style="font-family:'Orbitron',monospace;font-size:.88rem;color:var(--text-dim)">${maskPhone(w.phone)}</span>
+            <span style="color:var(--yellow);font-weight:700">${w.prize}</span>
+          </div>`).join('')}
         </div>` : ''}
       </div>`;
     return;
   }
 
-  // ── Active game ──
-  if(!gs.initialized) initGame();
+  // ── Active ──
+  if (!gameInitialized) {
+    ensureGameInitialized();
+    area.innerHTML = `<div style="text-align:center;padding:80px;color:var(--text-dim)">🔄 遊戲初始化中...</div>`;
+    return;
+  }
 
-  const start = new Date(config.startTime).getTime();
-  const end   = start + config.durationMinutes * 60000;
-  const rem   = Math.max(0, end - Date.now());
-  const defused = gs.bombs.filter(b => b.defused).length;
+  const start   = new Date(remoteConfig.startTime).getTime();
+  const end     = start + remoteConfig.durationMinutes * 60000;
+  const rem     = Math.max(0, end - Date.now());
+  const bombArr = Object.values(remoteBombs).sort((a,b) => a.id - b.id);
+  const defused = bombArr.filter(b => b.defused).length;
+  const wins    = remoteWinners.filter(w => w.isWin).length;
 
   area.innerHTML = `
     <div class="game-header">
@@ -390,59 +510,78 @@ function renderMain(){
         <div class="game-timer ${rem < 60000 ? 'warn' : ''}">${fmtTime(rem)}</div>
       </div>
       <div class="game-stats">
-        <div class="stat-item">
-          <div class="stat-value">${gs.bombs.length - defused}</div>
-          <div class="stat-label">剩餘炸彈</div>
-        </div>
-        <div class="stat-item">
-          <div class="stat-value">${defused}</div>
-          <div class="stat-label">已拆除</div>
-        </div>
-        <div class="stat-item">
-          <div class="stat-value">${(gs.winners||[]).filter(w=>w.isWin).length}</div>
-          <div class="stat-label">中獎人數</div>
-        </div>
+        <div class="stat-item"><div class="stat-value">${bombArr.length - defused}</div><div class="stat-label">剩餘炸彈</div></div>
+        <div class="stat-item"><div class="stat-value">${defused}</div><div class="stat-label">已拆除</div></div>
+        <div class="stat-item"><div class="stat-value">${wins}</div><div class="stat-label">中獎人數</div></div>
       </div>
     </div>
-    <div class="bombs-grid">
-      ${gs.bombs.map(renderBomb).join('')}
-    </div>`;
+    <div class="bombs-grid">${bombArr.map(renderBomb).join('')}</div>`;
 }
 
-function renderBomb(b){
-  let cls = 'bomb-item', emoji = '💣';
-  if(b.defused){
-    cls += b.isWin ? ' defused defused-win' : ' defused defused-lose';
-    emoji = b.isWin ? '✅' : '💥';
+function renderBomb(b) {
+  const lock          = remoteLocks[b.id];
+  const now           = Date.now();
+  const lockedByOther = lock && lock.sessionId !== SESSION_ID && (now - lock.lockedAt) < LOCK_MS;
+  const lockedByMe    = lock && lock.sessionId === SESSION_ID;
+
+  let cls = 'bomb-item', emoji = '💣', label = `#${String(b.id+1).padStart(2,'0')}`;
+
+  if (b.defused) {
+    cls   += b.isWin ? ' defused defused-win' : ' defused defused-lose';
+    emoji  = b.isWin ? '✅' : '💥';
+    label  = '';
+  } else if (lockedByOther) {
+    cls   += ' locked-other';
+    emoji  = '🔒';
+    label  = '選擇中...';
+  } else if (lockedByMe || turn.selectedBombId === b.id) {
+    cls   += ' selected';
   }
-  if(turn.selectedId === b.id && !b.defused) cls += ' selected';
+
   return `<div class="${cls}" onclick="selectBomb(${b.id})">
     <div class="bomb-emoji">${emoji}</div>
-    <div class="bomb-number">#${String(b.id+1).padStart(2,'0')}</div>
+    <div class="bomb-number">${label}</div>
   </div>`;
 }
 
 // ══════════════════════════════════════════════════
-//  INTERACTION
+//  SELECT BOMB
 // ══════════════════════════════════════════════════
-function selectBomb(id){
-  if(getStatus() !== 'active') return;
-  if(turn.phase !== 'idle') return;
-  const bomb = gs.bombs.find(b => b.id === id);
-  if(!bomb || bomb.defused) return;
-  turn.selectedId = id;
-  turn.phase = 'selected';
-  renderMain();
-  showKeepSwapModal();
+function selectBomb(id) {
+  if (getStatus() !== 'active') return;
+  if (turn.phase !== 'idle') return;
+
+  const bomb = remoteBombs[id];
+  if (!bomb || bomb.defused) return;
+
+  // Pre-check lock (quick UI response)
+  const lk = remoteLocks[id];
+  if (lk && lk.sessionId !== SESSION_ID && Date.now() - lk.lockedAt < LOCK_MS) {
+    showToast('🔒 此炸彈正在被其他玩家選擇中');
+    return;
+  }
+
+  // Atomic lock
+  db.ref(`locks/${id}`).transaction(cur => {
+    if (cur && cur.sessionId !== SESSION_ID && Date.now() - cur.lockedAt < LOCK_MS) return; // abort
+    return { sessionId: SESSION_ID, lockedAt: Date.now() };
+  }).then(res => {
+    if (!res.committed) { showToast('🔒 此炸彈剛被搶走！請選其他炸彈'); return; }
+    db.ref(`locks/${id}`).onDisconnect().remove();
+    turn.selectedBombId = id;
+    turn.phase = 'selected';
+    showKeepSwapModal();
+  }).catch(() => showToast('網路錯誤，請再試一次'));
 }
 
-function showKeepSwapModal(){
+// ══════════════════════════════════════════════════
+//  KEEP / SWAP
+// ══════════════════════════════════════════════════
+function showKeepSwapModal() {
   const canSwap = turn.swaps > 0;
   showModal(`
-    <div class="modal-title">💣 炸彈 #${String(turn.selectedId+1).padStart(2,'0')}</div>
-    <div class="swap-badge">
-      換彈機會剩餘：<span class="swap-remaining">${turn.swaps}</span> 次
-    </div>
+    <div class="modal-title">💣 炸彈 #${String(turn.selectedBombId+1).padStart(2,'0')}</div>
+    <div class="swap-badge">換彈機會剩餘：<span class="swap-remaining">${turn.swaps}</span> 次</div>
     <p class="modal-desc">您要選擇此炸彈嗎？<br>選定後請輸入電話號碼開獎</p>
     <div class="modal-buttons">
       <button class="btn btn-keep" onclick="chooseBomb('keep')">✅ 確定選此彈</button>
@@ -452,56 +591,63 @@ function showKeepSwapModal(){
     </div>`);
 }
 
-function chooseBomb(choice){
-  if(choice === 'keep'){
-    hideModal();
-    turn.phase = 'phone';
-    showPhoneModal();
-  } else {
-    const bomb = gs.bombs.find(b => b.id === turn.selectedId);
-    turn.swaps--;
-    const missed = bomb.prize;
+function chooseBomb(choice) {
+  if (choice === 'keep') {
+    hideModal(); turn.phase = 'phone'; showPhoneModal(); return;
+  }
 
-    // 換回的炸彈與另一顆隨機未拆炸彈交換獎項，讓好獎飄走
-    const others = gs.bombs.filter(b => b.id !== bomb.id && !b.defused);
-    if(others.length > 0){
-      const target = others[Math.floor(Math.random() * others.length)];
-      const tmp = bomb.prize;
-      bomb.prize  = target.prize;
-      bomb.isWin  = target.isWin;
-      target.prize = tmp;
-      target.isWin = tmp !== '銘謝惠顧';
-      saveGS();
-    }
+  const myId   = turn.selectedBombId;
+  const myBomb = remoteBombs[myId];
+  if (!myBomb) { cancelPhone(); return; }
 
-    turn.selectedId = null;
+  turn.swaps--;
+  const missed = myBomb.prize;
+
+  // Find random other available bomb to swap prize with
+  const avail = Object.values(remoteBombs).filter(b => {
+    if (b.id === myId || b.defused) return false;
+    const bl = remoteLocks[b.id];
+    return !bl || bl.sessionId === SESSION_ID || Date.now() - bl.lockedAt >= LOCK_MS;
+  });
+
+  const updates = {};
+  if (avail.length > 0) {
+    const target = avail[Math.floor(Math.random() * avail.length)];
+    updates[`gameState/bombs/${target.id}/prize`] = myBomb.prize;
+    updates[`gameState/bombs/${target.id}/isWin`] = myBomb.isWin;
+    updates[`gameState/bombs/${myId}/prize`]      = target.prize;
+    updates[`gameState/bombs/${myId}/isWin`]      = target.isWin;
+  }
+  updates[`locks/${myId}`] = null; // release lock
+
+  db.ref().update(updates).then(() => {
+    turn.selectedBombId = null;
     turn.phase = 'idle';
     hideModal();
-    renderMain();
     setTimeout(() => showSwapReveal(missed), 80);
-  }
+  }).catch(() => { showToast('網路錯誤，請再試一次'); });
 }
 
-function showSwapReveal(missed){
+function showSwapReveal(missed) {
   const isGood = missed !== '銘謝惠顧';
   showModal(`
     <div class="modal-title">🔄 換彈結果</div>
     <div class="reveal-box" style="border-color:${isGood?'var(--yellow)':'var(--text-dim)'}">
       <div class="reveal-label">您錯過了</div>
       <div class="reveal-prize" style="color:${isGood?'var(--yellow)':'var(--text-dim)'}">
-        ${isGood ? '🎁' : '💨'} ${missed}
+        ${isGood?'🎁':'💨'} ${missed}
       </div>
     </div>
-    <p class="modal-desc">
-      換彈機會剩餘：<strong style="color:var(--orange)">${turn.swaps}</strong> 次
-      <br>請重新選擇一顆炸彈
-    </p>
+    <p class="modal-desc">換彈機會剩餘：<strong style="color:var(--orange)">${turn.swaps}</strong> 次<br>請重新選擇一顆炸彈</p>
     <div class="modal-buttons">
       <button class="btn btn-primary btn-full" onclick="hideModal()">繼續選擇 →</button>
     </div>`);
 }
 
-function showPhoneModal(){
+// ══════════════════════════════════════════════════
+//  PHONE INPUT
+// ══════════════════════════════════════════════════
+function showPhoneModal() {
   showModal(`
     <div class="modal-title">📱 輸入電話號碼</div>
     <div class="phone-group">
@@ -512,97 +658,90 @@ function showPhoneModal(){
     </div>
     <div class="modal-buttons">
       <button class="btn btn-cancel" onclick="cancelPhone()">取消</button>
-      <button class="btn btn-primary" onclick="submitPhone()">🎯 開獎！</button>
+      <button class="btn btn-primary" id="phone-submit-btn" onclick="submitPhone()">🎯 開獎！</button>
     </div>`);
   setTimeout(() => document.getElementById('phone-inp')?.focus(), 120);
 }
 
-function cancelPhone(){
-  resetTurn();
-  hideModal();
-  renderMain();
+function cancelPhone() {
+  const id = turn.selectedBombId;
+  if (id !== null) db.ref(`locks/${id}`).remove().catch(()=>{});
+  resetTurn(); hideModal();
 }
 
-function submitPhone(){
-  const phone = (document.getElementById('phone-inp')?.value||'').trim();
-  if(!phone || phone.length < 8){
-    document.getElementById('phone-err').textContent = '請輸入有效電話號碼';
-    return;
+async function submitPhone() {
+  const phone = (document.getElementById('phone-inp')?.value || '').trim();
+  const err   = document.getElementById('phone-err');
+  if (!phone || phone.length < 8) { err.textContent = '請輸入有效電話號碼'; return; }
+  if (remoteUsedPhones[phone])    { err.textContent = '此電話已拆解過炸彈'; return; }
+
+  const bombId = turn.selectedBombId;
+  const bomb   = remoteBombs[bombId];
+  if (!bomb || bomb.defused) { err.textContent = '此炸彈已被搶先拆除，請重新選擇'; cancelPhone(); return; }
+
+  const btn = document.getElementById('phone-submit-btn');
+  if (btn) { btn.disabled = true; btn.textContent = '處理中...'; }
+
+  try {
+    const winnerKey = db.ref('gameState/winners').push().key;
+    const updates   = {
+      [`gameState/bombs/${bombId}/defused`]: true,
+      [`gameState/usedPhones/${phone}`]:     true,
+      [`gameState/winners/${winnerKey}`]:    {
+        phone, prize:bomb.prize, isWin:bomb.isWin, time: new Date().toLocaleString('zh-TW'),
+      },
+      [`locks/${bombId}`]: null,
+    };
+    await db.ref().update(updates);
+    const prize = bomb.prize, isWin = bomb.isWin;
+    resetTurn(); hideModal();
+    setTimeout(() => showResult(isWin, prize), 100);
+  } catch(e) {
+    if (btn) { btn.disabled = false; btn.textContent = '🎯 開獎！'; }
+    err.textContent = '網路錯誤，請再試一次';
   }
-  if((gs.usedPhones||[]).includes(phone)){
-    document.getElementById('phone-err').textContent = '此電話已拆解過炸彈';
-    return;
-  }
-  const bomb = gs.bombs.find(b => b.id === turn.selectedId);
-  bomb.defused = true;
-  gs.usedPhones = gs.usedPhones || [];
-  gs.usedPhones.push(phone);
-  gs.winners = gs.winners || [];
-  gs.winners.push({ phone, prize:bomb.prize, isWin:bomb.isWin, time:new Date().toLocaleString('zh-TW') });
-  saveGS();
-  const prize = bomb.prize, isWin = bomb.isWin;
-  resetTurn();
-  hideModal();
-  renderMain();
-  setTimeout(() => showResult(isWin, prize), 100);
 }
 
 // ══════════════════════════════════════════════════
 //  RESULT EFFECTS
 // ══════════════════════════════════════════════════
-function showResult(isWin, prize){
-  const ov  = document.getElementById('result-overlay');
-  const pw  = document.getElementById('particle-wrap');
+function showResult(isWin, prize) {
+  const ov = document.getElementById('result-overlay');
+  const pw = document.getElementById('particle-wrap');
   ov.className = `result-overlay ${isWin?'win':'lose'}`;
   ov.innerHTML = `
     <div class="result-card ${isWin?'win':'lose'}">
       <span class="result-emoji">${isWin?'🎉':'💥'}</span>
       <div class="result-title">${isWin?'拆彈成功！':'拆彈失敗！'}</div>
       <div class="result-prize">${prize}</div>
-      <button class="btn ${isWin?'btn-primary':'btn-danger'} btn-full"
-        onclick="hideResult()" style="margin-top:4px">
+      <button class="btn ${isWin?'btn-primary':'btn-danger'} btn-full" onclick="hideResult()">
         ${isWin?'🎊 太棒了！恭喜！':'😢 很遺憾，再試試吧'}
       </button>
     </div>`;
   ov.classList.remove('hidden');
-  pw.innerHTML = '';
-  pw.classList.remove('hidden');
+  pw.innerHTML = ''; pw.classList.remove('hidden');
   isWin ? spawnConfetti(pw) : spawnExplosion(pw);
 }
-
-function hideResult(){
+function hideResult() {
   document.getElementById('result-overlay').classList.add('hidden');
   const pw = document.getElementById('particle-wrap');
-  pw.classList.add('hidden');
-  pw.innerHTML = '';
+  pw.classList.add('hidden'); pw.innerHTML = '';
 }
-
-function spawnConfetti(c){
+function spawnConfetti(c) {
   const cols = ['#00ff88','#ffd700','#ff8800','#ff2244','#00ccff','#ff44cc'];
-  for(let i=0; i<90; i++){
-    const p = document.createElement('div');
-    p.className = 'particle';
-    const col = cols[i%cols.length];
-    const sz  = 4 + Math.random()*10;
-    p.style.cssText = `left:${Math.random()*100}vw;top:-20px;width:${sz}px;height:${sz}px;
-      background:${col};border-radius:${Math.random()>.5?'50%':'2px'};
-      animation-duration:${1.4+Math.random()*2}s;animation-delay:${Math.random()*.9}s;`;
+  for (let i = 0; i < 90; i++) {
+    const p = document.createElement('div'); p.className = 'particle';
+    const sz = 4 + Math.random()*10;
+    p.style.cssText = `left:${Math.random()*100}vw;top:-20px;width:${sz}px;height:${sz}px;background:${cols[i%cols.length]};border-radius:${Math.random()>.5?'50%':'2px'};animation-duration:${1.4+Math.random()*2}s;animation-delay:${Math.random()*.9}s;`;
     c.appendChild(p);
   }
 }
-
-function spawnExplosion(c){
+function spawnExplosion(c) {
   const cols = ['#ff2244','#ff8800','#ffd700','#ff5500'];
-  for(let i=0; i<60; i++){
-    const p = document.createElement('div');
-    p.className = 'expl-p';
-    const ang  = Math.random()*Math.PI*2;
-    const dist = 20+Math.random()*40;
-    const sz   = 5+Math.random()*12;
-    const col  = cols[Math.floor(Math.random()*cols.length)];
-    p.style.cssText = `left:50vw;top:50vh;width:${sz}px;height:${sz}px;background:${col};
-      --dx:${(Math.cos(ang)*dist).toFixed(1)}vw;--dy:${(Math.sin(ang)*dist).toFixed(1)}vh;
-      animation-duration:${.4+Math.random()*.5}s;box-shadow:0 0 ${sz}px ${col};`;
+  for (let i = 0; i < 60; i++) {
+    const p = document.createElement('div'); p.className = 'expl-p';
+    const ang = Math.random()*Math.PI*2, dist = 20+Math.random()*40, sz = 5+Math.random()*12, col = cols[i%cols.length];
+    p.style.cssText = `left:50vw;top:50vh;width:${sz}px;height:${sz}px;background:${col};--dx:${(Math.cos(ang)*dist).toFixed(1)}vw;--dy:${(Math.sin(ang)*dist).toFixed(1)}vh;animation-duration:${.4+Math.random()*.5}s;box-shadow:0 0 ${sz}px ${col};`;
     c.appendChild(p);
   }
   const fl = document.createElement('div');
@@ -611,226 +750,183 @@ function spawnExplosion(c){
 }
 
 // ══════════════════════════════════════════════════
-//  MODAL HELPERS
+//  TOAST
 // ══════════════════════════════════════════════════
-function showModal(html){
-  document.getElementById('modal-box').innerHTML = html;
-  document.getElementById('modal-overlay').classList.remove('hidden');
+let toastTmr = null;
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.remove('hidden','toast-hide'); t.classList.add('toast-show');
+  clearTimeout(toastTmr);
+  toastTmr = setTimeout(() => {
+    t.classList.remove('toast-show'); t.classList.add('toast-hide');
+    setTimeout(() => t.classList.add('hidden'), 400);
+  }, 2800);
 }
-function hideModal(){
-  document.getElementById('modal-overlay').classList.add('hidden');
-}
-function onOverlayClick(e){
-  if(turn.phase === 'phone') return;
+
+// ══════════════════════════════════════════════════
+//  MODAL
+// ══════════════════════════════════════════════════
+function showModal(html) { document.getElementById('modal-box').innerHTML = html; document.getElementById('modal-overlay').classList.remove('hidden'); }
+function hideModal()     { document.getElementById('modal-overlay').classList.add('hidden'); }
+function onOverlayClick(e) {
+  if (turn.phase === 'phone') return;
   hideModal();
-  if(turn.phase === 'selected'){
-    turn.selectedId = null;
-    turn.phase = 'idle';
-    renderMain();
+  if (turn.phase === 'selected') {
+    if (turn.selectedBombId !== null) db.ref(`locks/${turn.selectedBombId}`).remove().catch(()=>{});
+    turn.selectedBombId = null; turn.phase = 'idle';
   }
+}
+
+// ══════════════════════════════════════════════════
+//  ICON CLICK → ADMIN
+// ══════════════════════════════════════════════════
+function handleIconClick() {
+  iconClicks++;
+  clearTimeout(iconTimer);
+  if (iconClicks >= 5) { iconClicks = 0; showAdmin(); return; }
+  iconTimer = setTimeout(() => { iconClicks = 0; }, 2000);
 }
 
 // ══════════════════════════════════════════════════
 //  ADMIN PANEL
 // ══════════════════════════════════════════════════
-let adminAuth = false;
-
-function showAdmin(){
+function showAdmin() {
   document.getElementById('main-view').classList.add('hidden');
   document.getElementById('admin-view').classList.remove('hidden');
   adminAuth ? renderAdminMain() : renderAdminPW();
 }
-function exitAdmin(){
+function exitAdmin() {
   document.getElementById('admin-view').classList.add('hidden');
   document.getElementById('main-view').classList.remove('hidden');
 }
-function renderAdminPW(){
+function renderAdminPW() {
   document.getElementById('admin-content').innerHTML = `
-    <div class="pw-screen">
-      <div class="pw-box">
-        <h2>🔒 後台入口</h2>
-        <input type="password" id="pw-inp" placeholder="請輸入密碼" maxlength="20"
-          onkeydown="if(event.key==='Enter')checkPW()">
-        <div class="error-msg" id="pw-err"></div>
-        <button class="btn-save" style="width:100%" onclick="checkPW()">進入後台</button>
-      </div>
-    </div>`;
+    <div class="pw-screen"><div class="pw-box">
+      <h2>🔒 後台入口</h2>
+      <input type="password" id="pw-inp" placeholder="請輸入密碼" maxlength="20" onkeydown="if(event.key==='Enter')checkPW()">
+      <div class="error-msg" id="pw-err"></div>
+      <button class="btn-save" style="width:100%" onclick="checkPW()">進入後台</button>
+    </div></div>`;
   setTimeout(() => document.getElementById('pw-inp')?.focus(), 100);
 }
-function checkPW(){
-  if((document.getElementById('pw-inp')?.value||'') === ADMIN_PW){
-    adminAuth = true;
-    renderAdminMain();
-  } else {
-    document.getElementById('pw-err').textContent = '密碼錯誤，請再試一次';
-  }
+function checkPW() {
+  if ((document.getElementById('pw-inp')?.value||'') === ADMIN_PW) { adminAuth = true; renderAdminMain(); }
+  else document.getElementById('pw-err').textContent = '密碼錯誤';
 }
 
-function renderAdminMain(){
+function renderAdminMain() {
+  const cfg = remoteConfig || { bombCount:10, prizes:PRIZE_DEFS.map(d=>({id:d.id,count:0,amount:100})), startTime:null, durationMinutes:30 };
+  const bombArr  = Object.values(remoteBombs);
+  const onlyWins = remoteWinners.filter(w => w.isWin);
+
   const prizeRows = PRIZE_DEFS.map(def => {
-    const pc = config.prizes.find(p => p.id === def.id) || {count:0,amount:100};
-    const amountCell = def.hasAmount
-      ? `<div class="input-with-label">
-           <input class="prize-row-input" type="number" min="0" value="${pc.amount||100}" id="pa-${def.id}">
-           <div class="prize-row-label">金額(元)</div>
-         </div>`
+    const pc = (cfg.prizes||[]).find(p => p.id === def.id) || { count:0, amount:100 };
+    const amCell = def.hasAmount
+      ? `<div class="input-with-label"><input class="prize-row-input" type="number" min="0" value="${pc.amount||100}" id="pa-${def.id}"><div class="prize-row-label">金額(元)</div></div>`
       : '<div></div>';
     return `<div class="prize-row">
-      <div class="prize-row-name">${def.name}</div>
-      ${amountCell}
-      <div class="input-with-label">
-        <input class="prize-row-input" type="number" min="0" value="${pc.count||0}" id="pc-${def.id}">
-        <div class="prize-row-label">數量</div>
-      </div>
+      <div class="prize-row-name">${def.name}</div>${amCell}
+      <div class="input-with-label"><input class="prize-row-input" type="number" min="0" value="${pc.count||0}" id="pc-${def.id}"><div class="prize-row-label">數量</div></div>
     </div>`;
   }).join('');
 
-  const winners = gs.winners || [];
-  const onlyWins = winners.filter(w => w.isWin);
-  const winnersHTML = onlyWins.length === 0
-    ? '<div style="color:var(--text-dim);text-align:center;padding:22px">尚無中獎紀錄</div>'
+  const mkTable = (data, showAll) => data.length === 0
+    ? `<div style="color:var(--text-dim);text-align:center;padding:22px">尚無紀錄</div>`
     : `<div style="overflow-x:auto"><table class="winners-table">
-        <thead><tr><th>#</th><th>電話號碼</th><th>獎項</th><th>時間</th></tr></thead>
-        <tbody>
-          ${onlyWins.map((w,i) => `<tr>
-            <td style="color:var(--text-dim)">${i+1}</td>
-            <td style="font-family:'Orbitron',monospace;font-size:.85rem">${w.phone}</td>
-            <td><span class="tag-win">${w.prize}</span></td>
-            <td style="font-size:.78rem;color:var(--text-dim)">${w.time}</td>
-          </tr>`).join('')}
-        </tbody>
-      </table></div>`;
-
-  const allRecords = winners.length === 0
-    ? '<div style="color:var(--text-dim);text-align:center;padding:22px">尚無參與紀錄</div>'
-    : `<div style="overflow-x:auto"><table class="winners-table">
-        <thead><tr><th>#</th><th>電話號碼</th><th>結果</th><th>時間</th></tr></thead>
-        <tbody>
-          ${winners.map((w,i) => `<tr>
-            <td style="color:var(--text-dim)">${i+1}</td>
-            <td style="font-family:'Orbitron',monospace;font-size:.85rem">${w.phone}</td>
-            <td><span class="${w.isWin?'tag-win':'tag-lose'}">${w.prize}</span></td>
-            <td style="font-size:.78rem;color:var(--text-dim)">${w.time}</td>
-          </tr>`).join('')}
-        </tbody>
+        <thead><tr><th>#</th><th>電話號碼</th><th>${showAll?'結果':'獎項'}</th><th>時間</th></tr></thead>
+        <tbody>${data.map((w,i)=>`<tr>
+          <td style="color:var(--text-dim)">${i+1}</td>
+          <td style="font-family:'Orbitron',monospace;font-size:.85rem">${w.phone}</td>
+          <td><span class="${w.isWin?'tag-win':'tag-lose'}">${w.prize}</span></td>
+          <td style="font-size:.78rem;color:var(--text-dim)">${w.time}</td>
+        </tr>`).join('')}</tbody>
       </table></div>`;
 
   document.getElementById('admin-content').innerHTML = `
-    <!-- ── Settings ── -->
     <div class="admin-panel">
       <div class="admin-title">⚙️ 遊戲設定</div>
-
       <div class="admin-section">
         <div class="admin-section-title">炸彈數量</div>
-        <div class="form-group">
-          <label>炸彈總數（其餘未設定獎項皆為銘謝惠顧）</label>
-          <input type="number" min="1" max="200" value="${config.bombCount}" id="cfg-count">
-        </div>
+        <div class="form-group"><label>炸彈總數（其餘未設定獎項皆為銘謝惠顧）</label><input type="number" min="1" max="200" value="${cfg.bombCount}" id="cfg-count"></div>
       </div>
-
       <div class="admin-section">
-        <div class="admin-section-title">獎項設定</div>
-        ${prizeRows}
+        <div class="admin-section-title">獎項設定</div>${prizeRows}
       </div>
-
       <div class="admin-section">
         <div class="admin-section-title">時間設定</div>
-        <div class="form-group">
-          <label>遊戲開始時間（重新設定即清空上次活動紀錄）</label>
-          <input type="datetime-local" value="${config.startTime ? config.startTime.slice(0,16) : ''}" id="cfg-start">
-        </div>
-        <div class="form-group">
-          <label>遊戲持續時間（分鐘）</label>
-          <input type="number" min="1" value="${config.durationMinutes}" id="cfg-dur">
-        </div>
+        <div class="form-group"><label>遊戲開始時間（重新設定即清空上次活動紀錄）</label><input type="datetime-local" value="${cfg.startTime?cfg.startTime.slice(0,16):''}" id="cfg-start"></div>
+        <div class="form-group"><label>遊戲持續時間（分鐘）</label><input type="number" min="1" value="${cfg.durationMinutes}" id="cfg-dur"></div>
       </div>
-
       <button class="btn-save" onclick="saveAdmin()">💾 儲存設定並套用</button>
-      <div class="info-tag" style="margin-top:10px">
-        目前炸彈：${gs.bombs.length} 顆 ／ 已拆：${gs.bombs.filter(b=>b.defused).length} ／ 中獎：${(gs.winners||[]).filter(w=>w.isWin).length} 人
-      </div>
+      <div class="info-tag" style="margin-top:10px">炸彈：${bombArr.length} 顆 ／ 已拆：${bombArr.filter(b=>b.defused).length} ／ 中獎：${onlyWins.length} 人</div>
     </div>
-
-    <!-- ── Winners ── -->
     <div class="admin-panel">
-      <div class="admin-title">
-        🏆 中獎紀錄
-        <button class="btn-export" onclick="exportCSV('wins')">📥 匯出中獎</button>
-      </div>
-      ${winnersHTML}
+      <div class="admin-title">🏆 中獎紀錄<button class="btn-export" onclick="exportCSV('wins')">📥 匯出中獎</button></div>
+      ${mkTable(onlyWins, false)}
     </div>
-
-    <!-- ── All records ── -->
     <div class="admin-panel">
-      <div class="admin-title">
-        📋 全部參與紀錄
-        <button class="btn-export" onclick="exportCSV('all')">📥 匯出全部</button>
-      </div>
-      ${allRecords}
+      <div class="admin-title">📋 全部參與紀錄<button class="btn-export" onclick="exportCSV('all')">📥 匯出全部</button></div>
+      ${mkTable(remoteWinners, true)}
     </div>`;
 }
 
-function saveAdmin(){
-  const bombCount  = parseInt(document.getElementById('cfg-count')?.value) || 10;
-  const startVal   = document.getElementById('cfg-start')?.value || '';
-  const duration   = parseInt(document.getElementById('cfg-dur')?.value)   || 30;
-  const newStart   = startVal ? new Date(startVal).toISOString() : null;
-  const timeChanged = newStart !== config.startTime;
+async function saveAdmin() {
+  const bombCount   = parseInt(document.getElementById('cfg-count')?.value) || 10;
+  const startVal    = document.getElementById('cfg-start')?.value || '';
+  const duration    = parseInt(document.getElementById('cfg-dur')?.value) || 30;
+  const newStart    = startVal ? new Date(startVal).toISOString() : null;
+  const timeChanged = newStart !== (remoteConfig?.startTime || null);
 
   const prizes = PRIZE_DEFS.map(def => {
     const obj = { id:def.id, count: parseInt(document.getElementById(`pc-${def.id}`)?.value)||0 };
-    if(def.hasAmount) obj.amount = parseInt(document.getElementById(`pa-${def.id}`)?.value)||100;
+    if (def.hasAmount) obj.amount = parseInt(document.getElementById(`pa-${def.id}`)?.value)||100;
     return obj;
   });
 
-  config = { bombCount, prizes, startTime:newStart, durationMinutes:duration };
-  saveConfig();
-
-  if(timeChanged){
-    gs = defaultState();
-    saveGS();
-    resetTurn();
-    alert('✅ 設定已儲存！遊戲時間已更新，活動紀錄已清空，遊戲重新開始。');
-  } else {
-    alert('✅ 設定已儲存！');
+  const updates = { config: { bombCount, prizes, startTime:newStart, durationMinutes:duration } };
+  if (timeChanged) {
+    updates['gameState'] = { initialized:false, bombs:{}, usedPhones:{}, winners:{} };
+    updates['locks']     = {};
+    initTriggered = false;
   }
-  renderAdminMain();
+
+  try {
+    await db.ref().update(updates);
+    alert(timeChanged ? '✅ 已儲存！遊戲重新開始，活動紀錄已清空。' : '✅ 設定已儲存！');
+    renderAdminMain();
+  } catch(e) {
+    alert('❌ 儲存失敗：' + e.message);
+  }
 }
 
-function exportCSV(mode){
-  const data = (gs.winners||[]).filter(w => mode==='all' || w.isWin);
-  if(data.length === 0){ alert('目前尚無紀錄'); return; }
-  const headers = ['#','電話號碼','獎項','時間'];
+function exportCSV(mode) {
+  const data = remoteWinners.filter(w => mode==='all' || w.isWin);
+  if (!data.length) { alert('目前尚無紀錄'); return; }
+  const hdrs = ['#','電話號碼','獎項','時間'];
   const rows = data.map((w,i) => [i+1, w.phone, w.prize, w.time]);
-  const csv  = [headers,...rows].map(r => r.map(c => `"${String(c).replace(/"/g,'""')}"`).join(',')).join('\n');
+  const csv  = [hdrs,...rows].map(r => r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(',')).join('\n');
   const blob = new Blob(['\uFEFF'+csv], {type:'text/csv;charset=utf-8;'});
   const url  = URL.createObjectURL(blob);
   const a    = document.createElement('a');
-  a.href     = url;
-  a.download = `闆娘炸彈_${mode==='wins'?'中獎':'全部'}_${new Date().toLocaleDateString('zh-TW').replace(/\//g,'-')}.csv`;
-  a.click();
-  URL.revokeObjectURL(url);
+  a.href = url; a.download = `闆娘炸彈_${mode==='wins'?'中獎':'全部'}_${new Date().toLocaleDateString('zh-TW').replace(/\//g,'-')}.csv`;
+  a.click(); URL.revokeObjectURL(url);
 }
 
 // ══════════════════════════════════════════════════
 //  UTILS
 // ══════════════════════════════════════════════════
-function fmtTime(ms){
-  const h = Math.floor(ms/3600000);
-  const m = Math.floor((ms%3600000)/60000);
-  const s = Math.floor((ms%60000)/1000);
-  return h > 0
-    ? `${pad(h)}:${pad(m)}:${pad(s)}`
-    : `${pad(m)}:${pad(s)}`;
+function fmtTime(ms) {
+  const h=Math.floor(ms/3600000), m=Math.floor((ms%3600000)/60000), s=Math.floor((ms%60000)/1000);
+  return h>0 ? `${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
 }
-function pad(n){ return String(n).padStart(2,'0'); }
-function fmtDT(iso){ return iso ? new Date(iso).toLocaleString('zh-TW') : '-'; }
-function maskPhone(p){ return p.length<=4 ? p : p.slice(0,3)+'****'+p.slice(-3); }
+function pad(n) { return String(n).padStart(2,'0'); }
+function fmtDT(iso) { return iso ? new Date(iso).toLocaleString('zh-TW') : '-'; }
+function maskPhone(p) { return p.length<=4 ? p : p.slice(0,3)+'****'+p.slice(-3); }
 
 // ══════════════════════════════════════════════════
-//  BOOT
+//  START
 // ══════════════════════════════════════════════════
-startLoop();
+boot();
 </script>
 </body>
 </html>
