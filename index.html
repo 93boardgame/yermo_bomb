@@ -1,0 +1,837 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>闆娘炸彈</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Noto+Sans+TC:wght@300;400;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#050508;--surface:#0d0d1a;--surface2:#131326;
+  --green:#00ff88;--red:#ff2244;--yellow:#ffd700;--orange:#ff8800;
+  --text:#c8c8e8;--text-dim:#6666aa;--border:#2a2a4a;--bomb-bg:#141428;
+}
+body{background:var(--bg);color:var(--text);font-family:'Noto Sans TC',sans-serif;min-height:100vh;overflow-x:hidden}
+body::before{content:'';position:fixed;inset:0;background-image:linear-gradient(rgba(0,255,136,.03) 1px,transparent 1px),linear-gradient(90deg,rgba(0,255,136,.03) 1px,transparent 1px);background-size:44px 44px;pointer-events:none;z-index:0}
+
+/* ─── HEADER ─── */
+.header{text-align:center;padding:28px 0 16px;position:relative;z-index:1}
+.header h1{font-family:'Orbitron',monospace;font-size:clamp(1.8rem,5vw,3.2rem);font-weight:900;color:var(--green);text-shadow:0 0 20px rgba(0,255,136,.5),0 0 60px rgba(0,255,136,.2);letter-spacing:.08em;display:inline-flex;align-items:center;gap:14px}
+.bomb-icon-btn{background:none;border:none;cursor:pointer;font-size:clamp(2rem,4vw,2.8rem);display:inline-block;transition:transform .1s;filter:drop-shadow(0 0 8px rgba(255,200,0,.4));animation:fuse-glow 2s infinite alternate;user-select:none;-webkit-user-select:none}
+.bomb-icon-btn:active{transform:scale(.8)}
+@keyframes fuse-glow{from{filter:drop-shadow(0 0 4px rgba(255,200,0,.3))}to{filter:drop-shadow(0 0 18px rgba(255,150,0,.9))}}
+
+/* ─── CONTAINER ─── */
+.container{max-width:1200px;margin:0 auto;padding:0 16px 40px;position:relative;z-index:1}
+
+/* ─── COUNTDOWN ─── */
+.countdown-section{text-align:center;padding:50px 0}
+.countdown-label{font-size:.85rem;letter-spacing:.3em;color:var(--text-dim);text-transform:uppercase;margin-bottom:14px}
+.countdown-display{font-family:'Orbitron',monospace;font-size:clamp(3rem,9vw,6.5rem);font-weight:900;color:var(--yellow);text-shadow:0 0 30px rgba(255,215,0,.55);letter-spacing:.06em;animation:count-pulse 1s infinite}
+@keyframes count-pulse{0%,100%{opacity:1}50%{opacity:.82}}
+.countdown-display.warning{color:var(--red);text-shadow:0 0 30px rgba(255,34,68,.7);animation:count-warn .45s infinite}
+@keyframes count-warn{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.75;transform:scale(1.03)}}
+
+/* ─── GAME HEADER ─── */
+.game-header{display:flex;justify-content:space-between;align-items:center;padding:12px 18px;background:var(--surface);border:1px solid var(--border);border-radius:12px;margin-bottom:20px;flex-wrap:wrap;gap:12px}
+.game-timer{font-family:'Orbitron',monospace;font-size:1.6rem;font-weight:700;color:var(--green);transition:color .3s}
+.game-timer.warn{color:var(--red)}
+.game-stats{display:flex;gap:20px;flex-wrap:wrap}
+.stat-item{text-align:center}
+.stat-value{font-family:'Orbitron',monospace;font-size:1.4rem;font-weight:700;color:var(--yellow)}
+.stat-label{font-size:.7rem;color:var(--text-dim);letter-spacing:.08em}
+
+/* ─── BOMBS GRID ─── */
+.bombs-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:14px;padding:10px 0}
+.bomb-item{aspect-ratio:1;background:var(--bomb-bg);border:2px solid var(--border);border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;transition:all .22s;position:relative;overflow:hidden}
+.bomb-item::before{content:'';position:absolute;inset:0;background:radial-gradient(circle at 30% 25%,rgba(255,255,255,.06),transparent 60%);pointer-events:none}
+.bomb-item:hover:not(.defused){border-color:var(--yellow);background:#1a1a2e;transform:translateY(-5px);box-shadow:0 10px 32px rgba(255,215,0,.18)}
+.bomb-item.selected{border-color:var(--green);background:#0a1f15;box-shadow:0 0 24px rgba(0,255,136,.35);animation:sel-pulse 1s infinite}
+@keyframes sel-pulse{0%,100%{box-shadow:0 0 24px rgba(0,255,136,.35)}50%{box-shadow:0 0 44px rgba(0,255,136,.65)}}
+.bomb-item.defused{border-color:#222;background:#0a0a12;cursor:not-allowed;opacity:.38}
+.bomb-item.defused-win{border-color:rgba(0,255,136,.3);opacity:.55}
+.bomb-item.defused-lose{border-color:rgba(255,34,68,.3);opacity:.5}
+.bomb-emoji{font-size:clamp(2rem,4vw,3rem);line-height:1;transition:transform .2s}
+.bomb-item:hover:not(.defused) .bomb-emoji{transform:scale(1.12) rotate(-6deg)}
+.bomb-number{font-family:'Orbitron',monospace;font-size:.75rem;color:var(--text-dim);margin-top:5px}
+
+/* ─── MODAL OVERLAY ─── */
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.88);backdrop-filter:blur(10px);z-index:100;display:flex;align-items:center;justify-content:center;padding:16px}
+.modal{background:var(--surface2);border:1px solid var(--border);border-radius:20px;padding:28px 28px 24px;max-width:460px;width:100%;position:relative;animation:modal-in .3s cubic-bezier(.34,1.56,.64,1)}
+@keyframes modal-in{from{opacity:0;transform:scale(.83) translateY(22px)}to{opacity:1;transform:scale(1) translateY(0)}}
+.modal-title{font-family:'Orbitron',monospace;font-size:1.25rem;font-weight:700;margin-bottom:18px;text-align:center;color:var(--yellow)}
+.swap-badge{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:11px 16px;margin-bottom:18px;text-align:center;font-size:.88rem;color:var(--text-dim)}
+.swap-remaining{font-family:'Orbitron',monospace;font-size:1.25rem;font-weight:700;color:var(--orange)}
+.modal-desc{text-align:center;margin-bottom:18px;color:var(--text-dim);font-size:.9rem;line-height:1.6}
+.modal-buttons{display:flex;gap:10px}
+.btn{flex:1;padding:13px 18px;border:none;border-radius:10px;font-family:'Noto Sans TC',sans-serif;font-size:1rem;font-weight:700;cursor:pointer;transition:all .2s;letter-spacing:.04em}
+.btn-keep{background:linear-gradient(135deg,var(--green),#00cc66);color:#000}
+.btn-keep:hover{transform:translateY(-2px);box-shadow:0 7px 22px rgba(0,255,136,.42)}
+.btn-swap{background:linear-gradient(135deg,var(--orange),#e65000);color:#fff}
+.btn-swap:hover{transform:translateY(-2px);box-shadow:0 7px 22px rgba(255,136,0,.42)}
+.btn-swap:disabled{background:#2a2a3a;color:#555;cursor:not-allowed;transform:none;box-shadow:none}
+.btn-primary{background:linear-gradient(135deg,var(--green),#00cc66);color:#000}
+.btn-primary:hover{transform:translateY(-2px);box-shadow:0 7px 22px rgba(0,255,136,.4)}
+.btn-danger{background:linear-gradient(135deg,var(--red),#aa0022);color:#fff}
+.btn-danger:hover{transform:translateY(-2px);box-shadow:0 7px 22px rgba(255,34,68,.4)}
+.btn-cancel{background:var(--surface);border:1px solid var(--border);color:var(--text)}
+.btn-cancel:hover{border-color:var(--text-dim)}
+.btn-full{width:100%}
+
+/* Phone input */
+.phone-group{margin-bottom:18px}
+.phone-group label{display:block;font-size:.82rem;color:var(--text-dim);margin-bottom:7px;letter-spacing:.08em}
+.phone-group input{width:100%;background:var(--surface);border:2px solid var(--border);border-radius:10px;color:var(--text);font-size:1.3rem;font-family:'Orbitron',monospace;padding:12px 16px;outline:none;transition:border-color .2s;text-align:center;letter-spacing:.12em}
+.phone-group input:focus{border-color:var(--green)}
+.error-msg{color:var(--red);font-size:.83rem;margin-top:7px;min-height:20px;text-align:center}
+
+/* Swap reveal */
+.reveal-box{background:var(--surface);border:2px solid var(--orange);border-radius:12px;padding:18px;text-align:center;margin-bottom:18px}
+.reveal-label{font-size:.78rem;color:var(--text-dim);letter-spacing:.15em;text-transform:uppercase;margin-bottom:7px}
+.reveal-prize{font-size:1.2rem;font-weight:700;color:var(--orange)}
+
+/* ─── RESULT OVERLAY ─── */
+.result-overlay{position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;padding:16px}
+.result-overlay.win{background:rgba(0,25,12,.96);animation:win-bg .5s}
+.result-overlay.lose{background:rgba(25,0,8,.96);animation:lose-bg-shake .55s}
+@keyframes win-bg{0%{background:rgba(0,255,136,.4)}100%{background:rgba(0,25,12,.96)}}
+@keyframes lose-bg-shake{0%,100%{transform:translateX(0)}10%,30%,50%,70%,90%{transform:translateX(-9px)}20%,40%,60%,80%{transform:translateX(9px)}}
+.result-card{background:var(--surface2);border-radius:24px;padding:36px 32px;max-width:380px;width:100%;text-align:center;position:relative;overflow:hidden}
+.result-card.win{border:2px solid var(--green);box-shadow:0 0 60px rgba(0,255,136,.32);animation:card-pop .5s cubic-bezier(.34,1.56,.64,1)}
+.result-card.lose{border:2px solid var(--red);box-shadow:0 0 60px rgba(255,34,68,.32);animation:card-shake .6s}
+@keyframes card-pop{from{transform:scale(.45);opacity:0}to{transform:scale(1);opacity:1}}
+@keyframes card-shake{0%,100%{transform:rotate(0) scale(1)}15%{transform:scale(1.06) rotate(-3deg)}30%{transform:scale(1.06) rotate(3deg)}45%{transform:scale(1.05) rotate(-1.5deg)}60%{transform:scale(1.02) rotate(1deg)}75%{transform:scale(1)}}
+.result-emoji{font-size:5rem;display:block;margin-bottom:14px;animation:emoji-pop .5s .15s both}
+@keyframes emoji-pop{from{transform:scale(0) rotate(-180deg);opacity:0}to{transform:scale(1) rotate(0);opacity:1}}
+.result-title{font-family:'Orbitron',monospace;font-size:1.9rem;font-weight:900;margin-bottom:12px}
+.result-card.win .result-title{color:var(--green)}
+.result-card.lose .result-title{color:var(--red)}
+.result-prize{font-size:1.25rem;font-weight:700;color:var(--yellow);margin-bottom:22px;padding:11px;background:rgba(255,215,0,.09);border-radius:10px;border:1px solid rgba(255,215,0,.18)}
+
+/* ─── PARTICLES ─── */
+.particle-container{position:fixed;inset:0;pointer-events:none;z-index:199;overflow:hidden}
+.particle{position:absolute;border-radius:50%;animation:p-fall linear both}
+@keyframes p-fall{0%{transform:translateY(0) rotate(0deg) scale(1);opacity:1}100%{transform:translateY(105vh) rotate(720deg) scale(0);opacity:0}}
+.expl-p{position:absolute;border-radius:50%;animation:p-explode linear both}
+@keyframes p-explode{0%{transform:translate(0,0) scale(1);opacity:1}100%{transform:translate(var(--dx),var(--dy)) scale(0);opacity:0}}
+
+/* ─── GAME OVER ─── */
+.gameover{text-align:center;padding:60px 16px}
+.gameover-title{font-family:'Orbitron',monospace;font-size:clamp(1.6rem,4.5vw,2.8rem);font-weight:900;color:var(--green);text-shadow:0 0 30px rgba(0,255,136,.55);margin:16px 0 10px;animation:glow-pulse 2s infinite}
+@keyframes glow-pulse{0%,100%{text-shadow:0 0 20px rgba(0,255,136,.5)}50%{text-shadow:0 0 60px rgba(0,255,136,.95),0 0 100px rgba(0,255,136,.4)}}
+.winner-list{max-width:500px;margin:28px auto 0}
+.winner-row{background:var(--surface);border:1px solid var(--border);border-radius:9px;padding:10px 16px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center}
+
+/* ─── NOT CONFIGURED ─── */
+.not-started{text-align:center;padding:70px 20px}
+.not-started p{color:var(--text-dim);font-size:1.05rem;margin-top:16px;line-height:1.7}
+
+/* ─── ADMIN ─── */
+.admin-panel{background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:28px;margin-bottom:20px}
+.admin-title{font-family:'Orbitron',monospace;font-size:1.35rem;font-weight:700;color:var(--yellow);margin-bottom:22px;padding-bottom:12px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}
+.admin-section{margin-bottom:26px}
+.admin-section-title{font-size:.78rem;letter-spacing:.22em;color:var(--text-dim);text-transform:uppercase;margin-bottom:12px}
+.form-group{margin-bottom:12px}
+.form-group label{display:block;font-size:.82rem;color:var(--text-dim);margin-bottom:5px}
+.form-group input,.form-group select{background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:8px 12px;font-size:.95rem;width:100%;outline:none;font-family:'Noto Sans TC',sans-serif;transition:border-color .2s}
+.form-group input:focus,.form-group select:focus{border-color:var(--green)}
+.prize-row{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;margin-bottom:9px;padding:10px 14px;background:var(--bg);border-radius:8px;border:1px solid var(--border)}
+.prize-row-name{font-size:.88rem;color:var(--text)}
+.prize-row-input{width:80px;background:var(--surface2);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:6px 9px;font-size:.9rem;text-align:center;outline:none;transition:border-color .2s}
+.prize-row-input:focus{border-color:var(--green)}
+.prize-row-label{font-size:.75rem;color:var(--text-dim);margin-top:2px;text-align:center}
+.input-with-label{display:flex;flex-direction:column;align-items:center}
+.btn-save{background:linear-gradient(135deg,var(--yellow),var(--orange));color:#000;border:none;border-radius:10px;padding:12px 28px;font-size:1rem;font-weight:700;cursor:pointer;transition:all .2s;font-family:'Noto Sans TC',sans-serif}
+.btn-save:hover{transform:translateY(-2px);box-shadow:0 7px 22px rgba(255,215,0,.35)}
+.btn-export{background:var(--surface2);border:1px solid var(--green);color:var(--green);border-radius:8px;padding:7px 16px;font-size:.88rem;cursor:pointer;transition:all .2s;font-family:'Noto Sans TC',sans-serif}
+.btn-export:hover{background:rgba(0,255,136,.1)}
+.winners-table{width:100%;border-collapse:collapse;font-size:.88rem}
+.winners-table th{background:var(--surface2);color:var(--text-dim);font-weight:500;padding:9px 13px;text-align:left;letter-spacing:.05em}
+.winners-table td{padding:9px 13px;border-bottom:1px solid var(--border)}
+.winners-table tr:hover td{background:var(--surface2)}
+.tag-win{display:inline-block;background:rgba(0,255,136,.1);border:1px solid rgba(0,255,136,.3);color:var(--green);border-radius:4px;padding:2px 8px;font-size:.78rem}
+.tag-lose{display:inline-block;background:rgba(255,34,68,.1);border:1px solid rgba(255,34,68,.3);color:var(--red);border-radius:4px;padding:2px 8px;font-size:.78rem}
+
+/* Password */
+.pw-screen{display:flex;align-items:center;justify-content:center;min-height:60vh}
+.pw-box{background:var(--surface2);border:1px solid var(--border);border-radius:20px;padding:36px 32px;width:100%;max-width:360px;text-align:center}
+.pw-box h2{font-family:'Orbitron',monospace;font-size:1.2rem;color:var(--yellow);margin-bottom:22px}
+.pw-box input{width:100%;background:var(--bg);border:2px solid var(--border);border-radius:10px;color:var(--text);font-size:1.3rem;font-family:'Orbitron',monospace;padding:12px 16px;outline:none;text-align:center;letter-spacing:.2em;margin-bottom:14px;transition:border-color .2s}
+.pw-box input:focus{border-color:var(--yellow)}
+
+/* Back btn */
+.back-btn{background:var(--surface);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:6px 14px;cursor:pointer;font-size:.88rem;font-family:'Noto Sans TC',sans-serif;margin-left:14px;transition:all .2s}
+.back-btn:hover{border-color:var(--text-dim)}
+.info-tag{font-size:.82rem;color:var(--text-dim);text-align:center;margin-top:10px;letter-spacing:.04em}
+
+.hidden{display:none!important}
+@media(max-width:600px){
+  .bombs-grid{grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:10px}
+  .bomb-emoji{font-size:2rem}
+  .modal{padding:22px 18px}
+  .game-header{padding:10px 14px}
+}
+</style>
+</head>
+<body>
+
+<!-- ===== MAIN VIEW ===== -->
+<div id="main-view">
+  <div class="container">
+    <div class="header">
+      <h1>
+        <button class="bomb-icon-btn" id="bomb-icon-btn" onclick="handleIconClick()">💣</button>
+        闆娘炸彈
+      </h1>
+    </div>
+    <div id="content-area"></div>
+  </div>
+</div>
+
+<!-- ===== ADMIN VIEW ===== -->
+<div id="admin-view" class="hidden">
+  <div class="container">
+    <div class="header">
+      <h1 style="font-size:1.5rem;color:var(--yellow)">
+        🔧 後台管理
+        <button class="back-btn" onclick="exitAdmin()">返回前台</button>
+      </h1>
+    </div>
+    <div id="admin-content"></div>
+  </div>
+</div>
+
+<!-- ===== MODAL ===== -->
+<div id="modal-overlay" class="modal-overlay hidden" onclick="onOverlayClick(event)">
+  <div id="modal-box" class="modal" onclick="event.stopPropagation()"></div>
+</div>
+
+<!-- ===== RESULT ===== -->
+<div id="result-overlay" class="hidden"></div>
+<div id="particle-wrap" class="particle-container hidden"></div>
+
+<script>
+// ══════════════════════════════════════════════════
+//  CONSTANTS
+// ══════════════════════════════════════════════════
+const ADMIN_PW   = '13491349';
+const MAX_SWAPS  = 3;
+const PRIZE_DEFS = [
+  { id:'p1', name:'2小時免費包廂券' },
+  { id:'p2', name:'1小時免費包廂券' },
+  { id:'p3', name:'2小時續時券'    },
+  { id:'p4', name:'1小時續時券'    },
+  { id:'p5', name:'儲值金', hasAmount:true },
+];
+
+// ══════════════════════════════════════════════════
+//  PERSISTENT STATE
+// ══════════════════════════════════════════════════
+function defaultConfig(){
+  return {
+    bombCount:10,
+    prizes:[
+      {id:'p1',count:0},{id:'p2',count:0},
+      {id:'p3',count:0},{id:'p4',count:0},
+      {id:'p5',count:0,amount:100},
+    ],
+    startTime:null,
+    durationMinutes:30,
+  };
+}
+function defaultState(){
+  return { bombs:[], usedPhones:[], winners:[], initialized:false };
+}
+
+let config = (() => {
+  try{ return JSON.parse(localStorage.getItem('banbomb_config')) || defaultConfig(); }
+  catch(e){ return defaultConfig(); }
+})();
+let gs = (() => {
+  try{ return JSON.parse(localStorage.getItem('banbomb_state')) || defaultState(); }
+  catch(e){ return defaultState(); }
+})();
+
+function saveConfig(){ localStorage.setItem('banbomb_config', JSON.stringify(config)); }
+function saveGS()    { localStorage.setItem('banbomb_state',  JSON.stringify(gs));     }
+
+// ══════════════════════════════════════════════════
+//  TURN STATE (in-memory per player)
+// ══════════════════════════════════════════════════
+let turn = { selectedId:null, swaps:MAX_SWAPS, phase:'idle' };
+function resetTurn(){ turn = { selectedId:null, swaps:MAX_SWAPS, phase:'idle' }; }
+
+// ══════════════════════════════════════════════════
+//  GAME STATUS
+// ══════════════════════════════════════════════════
+function getStatus(){
+  if(!config.startTime) return 'no_config';
+  const now   = Date.now();
+  const start = new Date(config.startTime).getTime();
+  const end   = start + config.durationMinutes * 60000;
+  if(now < start) return 'countdown';
+  if(now >= end)  return 'ended';
+  if(gs.initialized && gs.bombs.length > 0 && gs.bombs.every(b => b.defused)) return 'all_done';
+  return 'active';
+}
+
+// ══════════════════════════════════════════════════
+//  GAME INIT
+// ══════════════════════════════════════════════════
+function initGame(){
+  let pool = [];
+  config.prizes.forEach(p => {
+    const def = PRIZE_DEFS.find(d => d.id === p.id);
+    if(!def) return;
+    for(let i = 0; i < (p.count||0); i++){
+      pool.push(def.hasAmount ? `儲值金 ${p.amount||100}元` : def.name);
+    }
+  });
+  const blanks = Math.max(0, config.bombCount - pool.length);
+  for(let i = 0; i < blanks; i++) pool.push('銘謝惠顧');
+  pool = pool.slice(0, config.bombCount);
+  // Shuffle
+  for(let i = pool.length-1; i > 0; i--){
+    const j = Math.floor(Math.random()*(i+1));
+    [pool[i],pool[j]] = [pool[j],pool[i]];
+  }
+  gs.bombs       = pool.map((prize,idx) => ({ id:idx, prize, defused:false, isWin: prize!=='銘謝惠顧' }));
+  gs.usedPhones  = [];
+  gs.winners     = [];
+  gs.initialized = true;
+  saveGS();
+}
+
+// ══════════════════════════════════════════════════
+//  ICON CLICK → ADMIN
+// ══════════════════════════════════════════════════
+let iconClicks = 0, iconTimer = null;
+function handleIconClick(){
+  iconClicks++;
+  if(iconTimer) clearTimeout(iconTimer);
+  if(iconClicks >= 5){ iconClicks = 0; showAdmin(); return; }
+  iconTimer = setTimeout(() => { iconClicks = 0; }, 2000);
+}
+
+// ══════════════════════════════════════════════════
+//  RENDER LOOP
+// ══════════════════════════════════════════════════
+let loop = null;
+function startLoop(){
+  if(loop) clearInterval(loop);
+  renderMain();
+  loop = setInterval(renderMain, 1000);
+}
+
+function renderMain(){
+  const status  = getStatus();
+  const area    = document.getElementById('content-area');
+  if(!area) return;
+
+  if(status === 'no_config'){
+    area.innerHTML = `
+      <div class="not-started">
+        <div style="font-size:4.5rem">🕐</div>
+        <p>後台尚未設定遊戲時間</p>
+        <p style="font-size:.82rem;margin-top:6px">請點擊炸彈圖示 <strong style="color:var(--yellow)">五次</strong> 進入後台設定</p>
+      </div>`;
+    return;
+  }
+
+  if(status === 'countdown'){
+    const start = new Date(config.startTime).getTime();
+    const rem   = Math.max(0, start - Date.now());
+    area.innerHTML = `
+      <div class="countdown-section">
+        <div class="countdown-label">⚡ 活動即將開始 ⚡</div>
+        <div class="countdown-display ${rem < 60000 ? 'warning' : ''}">${fmtTime(rem)}</div>
+        <div style="margin-top:14px;color:var(--text-dim);font-size:.88rem">
+          開始時間：${fmtDT(config.startTime)}
+        </div>
+      </div>`;
+    if(rem === 0 && !gs.initialized) initGame();
+    return;
+  }
+
+  if(status === 'ended' || status === 'all_done'){
+    const prizeWins = (gs.winners||[]).filter(w => w.isWin);
+    area.innerHTML = `
+      <div class="gameover">
+        <div style="font-size:4.5rem">🎊</div>
+        <div class="gameover-title">所有炸彈已被拆除完畢</div>
+        <div style="color:var(--text-dim);font-size:.9rem">
+          ${status==='all_done' ? '恭喜！全部炸彈拆解完成！' : '活動時間已結束'}
+        </div>
+        ${prizeWins.length > 0 ? `
+        <div class="winner-list">
+          <div style="font-size:.78rem;letter-spacing:.2em;color:var(--text-dim);margin-bottom:10px">🏆 本次中獎名單</div>
+          ${prizeWins.map(w => `
+            <div class="winner-row">
+              <span style="font-family:'Orbitron',monospace;font-size:.88rem;color:var(--text-dim)">${maskPhone(w.phone)}</span>
+              <span style="color:var(--yellow);font-weight:700">${w.prize}</span>
+            </div>`).join('')}
+        </div>` : ''}
+      </div>`;
+    return;
+  }
+
+  // ── Active game ──
+  if(!gs.initialized) initGame();
+
+  const start = new Date(config.startTime).getTime();
+  const end   = start + config.durationMinutes * 60000;
+  const rem   = Math.max(0, end - Date.now());
+  const defused = gs.bombs.filter(b => b.defused).length;
+
+  area.innerHTML = `
+    <div class="game-header">
+      <div>
+        <div style="font-size:.65rem;color:var(--text-dim);letter-spacing:.1em;margin-bottom:2px">剩餘時間</div>
+        <div class="game-timer ${rem < 60000 ? 'warn' : ''}">${fmtTime(rem)}</div>
+      </div>
+      <div class="game-stats">
+        <div class="stat-item">
+          <div class="stat-value">${gs.bombs.length - defused}</div>
+          <div class="stat-label">剩餘炸彈</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-value">${defused}</div>
+          <div class="stat-label">已拆除</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-value">${(gs.winners||[]).filter(w=>w.isWin).length}</div>
+          <div class="stat-label">中獎人數</div>
+        </div>
+      </div>
+    </div>
+    <div class="bombs-grid">
+      ${gs.bombs.map(renderBomb).join('')}
+    </div>`;
+}
+
+function renderBomb(b){
+  let cls = 'bomb-item', emoji = '💣';
+  if(b.defused){
+    cls += b.isWin ? ' defused defused-win' : ' defused defused-lose';
+    emoji = b.isWin ? '✅' : '💥';
+  }
+  if(turn.selectedId === b.id && !b.defused) cls += ' selected';
+  return `<div class="${cls}" onclick="selectBomb(${b.id})">
+    <div class="bomb-emoji">${emoji}</div>
+    <div class="bomb-number">#${String(b.id+1).padStart(2,'0')}</div>
+  </div>`;
+}
+
+// ══════════════════════════════════════════════════
+//  INTERACTION
+// ══════════════════════════════════════════════════
+function selectBomb(id){
+  if(getStatus() !== 'active') return;
+  if(turn.phase !== 'idle') return;
+  const bomb = gs.bombs.find(b => b.id === id);
+  if(!bomb || bomb.defused) return;
+  turn.selectedId = id;
+  turn.phase = 'selected';
+  renderMain();
+  showKeepSwapModal();
+}
+
+function showKeepSwapModal(){
+  const canSwap = turn.swaps > 0;
+  showModal(`
+    <div class="modal-title">💣 炸彈 #${String(turn.selectedId+1).padStart(2,'0')}</div>
+    <div class="swap-badge">
+      換彈機會剩餘：<span class="swap-remaining">${turn.swaps}</span> 次
+    </div>
+    <p class="modal-desc">您要選擇此炸彈嗎？<br>選定後請輸入電話號碼開獎</p>
+    <div class="modal-buttons">
+      <button class="btn btn-keep" onclick="chooseBomb('keep')">✅ 確定選此彈</button>
+      <button class="btn btn-swap" onclick="chooseBomb('swap')" ${!canSwap?'disabled':''}>
+        🔄 換一個${!canSwap?' (已用完)':''}
+      </button>
+    </div>`);
+}
+
+function chooseBomb(choice){
+  if(choice === 'keep'){
+    hideModal();
+    turn.phase = 'phone';
+    showPhoneModal();
+  } else {
+    const bomb = gs.bombs.find(b => b.id === turn.selectedId);
+    turn.swaps--;
+    const missed = bomb.prize;
+
+    // 換回的炸彈與另一顆隨機未拆炸彈交換獎項，讓好獎飄走
+    const others = gs.bombs.filter(b => b.id !== bomb.id && !b.defused);
+    if(others.length > 0){
+      const target = others[Math.floor(Math.random() * others.length)];
+      const tmp = bomb.prize;
+      bomb.prize  = target.prize;
+      bomb.isWin  = target.isWin;
+      target.prize = tmp;
+      target.isWin = tmp !== '銘謝惠顧';
+      saveGS();
+    }
+
+    turn.selectedId = null;
+    turn.phase = 'idle';
+    hideModal();
+    renderMain();
+    setTimeout(() => showSwapReveal(missed), 80);
+  }
+}
+
+function showSwapReveal(missed){
+  const isGood = missed !== '銘謝惠顧';
+  showModal(`
+    <div class="modal-title">🔄 換彈結果</div>
+    <div class="reveal-box" style="border-color:${isGood?'var(--yellow)':'var(--text-dim)'}">
+      <div class="reveal-label">您錯過了</div>
+      <div class="reveal-prize" style="color:${isGood?'var(--yellow)':'var(--text-dim)'}">
+        ${isGood ? '🎁' : '💨'} ${missed}
+      </div>
+    </div>
+    <p class="modal-desc">
+      換彈機會剩餘：<strong style="color:var(--orange)">${turn.swaps}</strong> 次
+      <br>請重新選擇一顆炸彈
+    </p>
+    <div class="modal-buttons">
+      <button class="btn btn-primary btn-full" onclick="hideModal()">繼續選擇 →</button>
+    </div>`);
+}
+
+function showPhoneModal(){
+  showModal(`
+    <div class="modal-title">📱 輸入電話號碼</div>
+    <div class="phone-group">
+      <label>輸入您的電話號碼以開獎</label>
+      <input type="tel" id="phone-inp" placeholder="09XXXXXXXX" maxlength="16"
+        onkeydown="if(event.key==='Enter')submitPhone()">
+      <div class="error-msg" id="phone-err"></div>
+    </div>
+    <div class="modal-buttons">
+      <button class="btn btn-cancel" onclick="cancelPhone()">取消</button>
+      <button class="btn btn-primary" onclick="submitPhone()">🎯 開獎！</button>
+    </div>`);
+  setTimeout(() => document.getElementById('phone-inp')?.focus(), 120);
+}
+
+function cancelPhone(){
+  resetTurn();
+  hideModal();
+  renderMain();
+}
+
+function submitPhone(){
+  const phone = (document.getElementById('phone-inp')?.value||'').trim();
+  if(!phone || phone.length < 8){
+    document.getElementById('phone-err').textContent = '請輸入有效電話號碼';
+    return;
+  }
+  if((gs.usedPhones||[]).includes(phone)){
+    document.getElementById('phone-err').textContent = '此電話已拆解過炸彈';
+    return;
+  }
+  const bomb = gs.bombs.find(b => b.id === turn.selectedId);
+  bomb.defused = true;
+  gs.usedPhones = gs.usedPhones || [];
+  gs.usedPhones.push(phone);
+  gs.winners = gs.winners || [];
+  gs.winners.push({ phone, prize:bomb.prize, isWin:bomb.isWin, time:new Date().toLocaleString('zh-TW') });
+  saveGS();
+  const prize = bomb.prize, isWin = bomb.isWin;
+  resetTurn();
+  hideModal();
+  renderMain();
+  setTimeout(() => showResult(isWin, prize), 100);
+}
+
+// ══════════════════════════════════════════════════
+//  RESULT EFFECTS
+// ══════════════════════════════════════════════════
+function showResult(isWin, prize){
+  const ov  = document.getElementById('result-overlay');
+  const pw  = document.getElementById('particle-wrap');
+  ov.className = `result-overlay ${isWin?'win':'lose'}`;
+  ov.innerHTML = `
+    <div class="result-card ${isWin?'win':'lose'}">
+      <span class="result-emoji">${isWin?'🎉':'💥'}</span>
+      <div class="result-title">${isWin?'拆彈成功！':'拆彈失敗！'}</div>
+      <div class="result-prize">${prize}</div>
+      <button class="btn ${isWin?'btn-primary':'btn-danger'} btn-full"
+        onclick="hideResult()" style="margin-top:4px">
+        ${isWin?'🎊 太棒了！恭喜！':'😢 很遺憾，再試試吧'}
+      </button>
+    </div>`;
+  ov.classList.remove('hidden');
+  pw.innerHTML = '';
+  pw.classList.remove('hidden');
+  isWin ? spawnConfetti(pw) : spawnExplosion(pw);
+}
+
+function hideResult(){
+  document.getElementById('result-overlay').classList.add('hidden');
+  const pw = document.getElementById('particle-wrap');
+  pw.classList.add('hidden');
+  pw.innerHTML = '';
+}
+
+function spawnConfetti(c){
+  const cols = ['#00ff88','#ffd700','#ff8800','#ff2244','#00ccff','#ff44cc'];
+  for(let i=0; i<90; i++){
+    const p = document.createElement('div');
+    p.className = 'particle';
+    const col = cols[i%cols.length];
+    const sz  = 4 + Math.random()*10;
+    p.style.cssText = `left:${Math.random()*100}vw;top:-20px;width:${sz}px;height:${sz}px;
+      background:${col};border-radius:${Math.random()>.5?'50%':'2px'};
+      animation-duration:${1.4+Math.random()*2}s;animation-delay:${Math.random()*.9}s;`;
+    c.appendChild(p);
+  }
+}
+
+function spawnExplosion(c){
+  const cols = ['#ff2244','#ff8800','#ffd700','#ff5500'];
+  for(let i=0; i<60; i++){
+    const p = document.createElement('div');
+    p.className = 'expl-p';
+    const ang  = Math.random()*Math.PI*2;
+    const dist = 20+Math.random()*40;
+    const sz   = 5+Math.random()*12;
+    const col  = cols[Math.floor(Math.random()*cols.length)];
+    p.style.cssText = `left:50vw;top:50vh;width:${sz}px;height:${sz}px;background:${col};
+      --dx:${(Math.cos(ang)*dist).toFixed(1)}vw;--dy:${(Math.sin(ang)*dist).toFixed(1)}vh;
+      animation-duration:${.4+Math.random()*.5}s;box-shadow:0 0 ${sz}px ${col};`;
+    c.appendChild(p);
+  }
+  const fl = document.createElement('div');
+  fl.style.cssText = 'position:fixed;inset:0;background:rgba(255,34,68,.55);animation:win-bg .35s forwards;pointer-events:none';
+  c.appendChild(fl);
+}
+
+// ══════════════════════════════════════════════════
+//  MODAL HELPERS
+// ══════════════════════════════════════════════════
+function showModal(html){
+  document.getElementById('modal-box').innerHTML = html;
+  document.getElementById('modal-overlay').classList.remove('hidden');
+}
+function hideModal(){
+  document.getElementById('modal-overlay').classList.add('hidden');
+}
+function onOverlayClick(e){
+  if(turn.phase === 'phone') return;
+  hideModal();
+  if(turn.phase === 'selected'){
+    turn.selectedId = null;
+    turn.phase = 'idle';
+    renderMain();
+  }
+}
+
+// ══════════════════════════════════════════════════
+//  ADMIN PANEL
+// ══════════════════════════════════════════════════
+let adminAuth = false;
+
+function showAdmin(){
+  document.getElementById('main-view').classList.add('hidden');
+  document.getElementById('admin-view').classList.remove('hidden');
+  adminAuth ? renderAdminMain() : renderAdminPW();
+}
+function exitAdmin(){
+  document.getElementById('admin-view').classList.add('hidden');
+  document.getElementById('main-view').classList.remove('hidden');
+}
+function renderAdminPW(){
+  document.getElementById('admin-content').innerHTML = `
+    <div class="pw-screen">
+      <div class="pw-box">
+        <h2>🔒 後台入口</h2>
+        <input type="password" id="pw-inp" placeholder="請輸入密碼" maxlength="20"
+          onkeydown="if(event.key==='Enter')checkPW()">
+        <div class="error-msg" id="pw-err"></div>
+        <button class="btn-save" style="width:100%" onclick="checkPW()">進入後台</button>
+      </div>
+    </div>`;
+  setTimeout(() => document.getElementById('pw-inp')?.focus(), 100);
+}
+function checkPW(){
+  if((document.getElementById('pw-inp')?.value||'') === ADMIN_PW){
+    adminAuth = true;
+    renderAdminMain();
+  } else {
+    document.getElementById('pw-err').textContent = '密碼錯誤，請再試一次';
+  }
+}
+
+function renderAdminMain(){
+  const prizeRows = PRIZE_DEFS.map(def => {
+    const pc = config.prizes.find(p => p.id === def.id) || {count:0,amount:100};
+    const amountCell = def.hasAmount
+      ? `<div class="input-with-label">
+           <input class="prize-row-input" type="number" min="0" value="${pc.amount||100}" id="pa-${def.id}">
+           <div class="prize-row-label">金額(元)</div>
+         </div>`
+      : '<div></div>';
+    return `<div class="prize-row">
+      <div class="prize-row-name">${def.name}</div>
+      ${amountCell}
+      <div class="input-with-label">
+        <input class="prize-row-input" type="number" min="0" value="${pc.count||0}" id="pc-${def.id}">
+        <div class="prize-row-label">數量</div>
+      </div>
+    </div>`;
+  }).join('');
+
+  const winners = gs.winners || [];
+  const onlyWins = winners.filter(w => w.isWin);
+  const winnersHTML = onlyWins.length === 0
+    ? '<div style="color:var(--text-dim);text-align:center;padding:22px">尚無中獎紀錄</div>'
+    : `<div style="overflow-x:auto"><table class="winners-table">
+        <thead><tr><th>#</th><th>電話號碼</th><th>獎項</th><th>時間</th></tr></thead>
+        <tbody>
+          ${onlyWins.map((w,i) => `<tr>
+            <td style="color:var(--text-dim)">${i+1}</td>
+            <td style="font-family:'Orbitron',monospace;font-size:.85rem">${w.phone}</td>
+            <td><span class="tag-win">${w.prize}</span></td>
+            <td style="font-size:.78rem;color:var(--text-dim)">${w.time}</td>
+          </tr>`).join('')}
+        </tbody>
+      </table></div>`;
+
+  const allRecords = winners.length === 0
+    ? '<div style="color:var(--text-dim);text-align:center;padding:22px">尚無參與紀錄</div>'
+    : `<div style="overflow-x:auto"><table class="winners-table">
+        <thead><tr><th>#</th><th>電話號碼</th><th>結果</th><th>時間</th></tr></thead>
+        <tbody>
+          ${winners.map((w,i) => `<tr>
+            <td style="color:var(--text-dim)">${i+1}</td>
+            <td style="font-family:'Orbitron',monospace;font-size:.85rem">${w.phone}</td>
+            <td><span class="${w.isWin?'tag-win':'tag-lose'}">${w.prize}</span></td>
+            <td style="font-size:.78rem;color:var(--text-dim)">${w.time}</td>
+          </tr>`).join('')}
+        </tbody>
+      </table></div>`;
+
+  document.getElementById('admin-content').innerHTML = `
+    <!-- ── Settings ── -->
+    <div class="admin-panel">
+      <div class="admin-title">⚙️ 遊戲設定</div>
+
+      <div class="admin-section">
+        <div class="admin-section-title">炸彈數量</div>
+        <div class="form-group">
+          <label>炸彈總數（其餘未設定獎項皆為銘謝惠顧）</label>
+          <input type="number" min="1" max="200" value="${config.bombCount}" id="cfg-count">
+        </div>
+      </div>
+
+      <div class="admin-section">
+        <div class="admin-section-title">獎項設定</div>
+        ${prizeRows}
+      </div>
+
+      <div class="admin-section">
+        <div class="admin-section-title">時間設定</div>
+        <div class="form-group">
+          <label>遊戲開始時間（重新設定即清空上次活動紀錄）</label>
+          <input type="datetime-local" value="${config.startTime ? config.startTime.slice(0,16) : ''}" id="cfg-start">
+        </div>
+        <div class="form-group">
+          <label>遊戲持續時間（分鐘）</label>
+          <input type="number" min="1" value="${config.durationMinutes}" id="cfg-dur">
+        </div>
+      </div>
+
+      <button class="btn-save" onclick="saveAdmin()">💾 儲存設定並套用</button>
+      <div class="info-tag" style="margin-top:10px">
+        目前炸彈：${gs.bombs.length} 顆 ／ 已拆：${gs.bombs.filter(b=>b.defused).length} ／ 中獎：${(gs.winners||[]).filter(w=>w.isWin).length} 人
+      </div>
+    </div>
+
+    <!-- ── Winners ── -->
+    <div class="admin-panel">
+      <div class="admin-title">
+        🏆 中獎紀錄
+        <button class="btn-export" onclick="exportCSV('wins')">📥 匯出中獎</button>
+      </div>
+      ${winnersHTML}
+    </div>
+
+    <!-- ── All records ── -->
+    <div class="admin-panel">
+      <div class="admin-title">
+        📋 全部參與紀錄
+        <button class="btn-export" onclick="exportCSV('all')">📥 匯出全部</button>
+      </div>
+      ${allRecords}
+    </div>`;
+}
+
+function saveAdmin(){
+  const bombCount  = parseInt(document.getElementById('cfg-count')?.value) || 10;
+  const startVal   = document.getElementById('cfg-start')?.value || '';
+  const duration   = parseInt(document.getElementById('cfg-dur')?.value)   || 30;
+  const newStart   = startVal ? new Date(startVal).toISOString() : null;
+  const timeChanged = newStart !== config.startTime;
+
+  const prizes = PRIZE_DEFS.map(def => {
+    const obj = { id:def.id, count: parseInt(document.getElementById(`pc-${def.id}`)?.value)||0 };
+    if(def.hasAmount) obj.amount = parseInt(document.getElementById(`pa-${def.id}`)?.value)||100;
+    return obj;
+  });
+
+  config = { bombCount, prizes, startTime:newStart, durationMinutes:duration };
+  saveConfig();
+
+  if(timeChanged){
+    gs = defaultState();
+    saveGS();
+    resetTurn();
+    alert('✅ 設定已儲存！遊戲時間已更新，活動紀錄已清空，遊戲重新開始。');
+  } else {
+    alert('✅ 設定已儲存！');
+  }
+  renderAdminMain();
+}
+
+function exportCSV(mode){
+  const data = (gs.winners||[]).filter(w => mode==='all' || w.isWin);
+  if(data.length === 0){ alert('目前尚無紀錄'); return; }
+  const headers = ['#','電話號碼','獎項','時間'];
+  const rows = data.map((w,i) => [i+1, w.phone, w.prize, w.time]);
+  const csv  = [headers,...rows].map(r => r.map(c => `"${String(c).replace(/"/g,'""')}"`).join(',')).join('\n');
+  const blob = new Blob(['\uFEFF'+csv], {type:'text/csv;charset=utf-8;'});
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href     = url;
+  a.download = `闆娘炸彈_${mode==='wins'?'中獎':'全部'}_${new Date().toLocaleDateString('zh-TW').replace(/\//g,'-')}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+// ══════════════════════════════════════════════════
+//  UTILS
+// ══════════════════════════════════════════════════
+function fmtTime(ms){
+  const h = Math.floor(ms/3600000);
+  const m = Math.floor((ms%3600000)/60000);
+  const s = Math.floor((ms%60000)/1000);
+  return h > 0
+    ? `${pad(h)}:${pad(m)}:${pad(s)}`
+    : `${pad(m)}:${pad(s)}`;
+}
+function pad(n){ return String(n).padStart(2,'0'); }
+function fmtDT(iso){ return iso ? new Date(iso).toLocaleString('zh-TW') : '-'; }
+function maskPhone(p){ return p.length<=4 ? p : p.slice(0,3)+'****'+p.slice(-3); }
+
+// ══════════════════════════════════════════════════
+//  BOOT
+// ══════════════════════════════════════════════════
+startLoop();
+</script>
+</body>
+</html>
